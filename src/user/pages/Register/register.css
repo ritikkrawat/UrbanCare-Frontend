@@ -298,6 +298,48 @@
   font-size: 13px;
 }
 
+/* ── Password show/hide ── */
+.password-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-input {
+  padding-right: 40px;
+}
+
+/* hide Edge's built-in reveal icon so it doesn't double up with ours */
+.password-input::-ms-reveal,
+.password-input::-ms-clear {
+  display: none;
+}
+
+.password-toggle-btn {
+  position: absolute;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  background: none;
+  border: none;
+  border-radius: 4px;
+  color: #c4adb8;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.password-toggle-btn:hover,
+.password-toggle-btn:focus-visible {
+  color: #6f0047;
+}
+
+.password-toggle-btn:focus-visible {
+  outline: 2px solid rgba(111, 0, 71, 0.35);
+  outline-offset: 1px;
+}
+
 /* ── Radio group ── */
 .radio-group {
   display: flex;
