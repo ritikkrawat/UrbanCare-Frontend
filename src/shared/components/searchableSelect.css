@@ -1,0 +1,158 @@
+/* ── SearchableSelect ──────────────────────────────────────────────────────────
+   The closed control is a <button> that carries the page's select class
+   (form-select, ep-select, ac-filter-select, …), which gives it its look.
+   These rules only fill in what a button lacks compared with a <select>. */
+
+.ss-root {
+  display: contents;
+}
+
+/* Defaults with zero specificity, so any page class overrides them */
+:where(.ss-trigger) {
+  font: inherit;
+  color: inherit;
+  background-color: #fff;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  padding: 6px 10px;
+}
+
+.ss-trigger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  text-align: left;
+  line-height: normal;
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+/* Doubled class: beats the page classes' background arrow, which this control draws itself */
+.ss-trigger.ss-trigger {
+  background-image: none;
+  padding-right: 30px;
+}
+
+.ss-trigger:disabled {
+  cursor: not-allowed;
+}
+
+.ss-trigger__value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ss-trigger__arrow {
+  position: absolute;
+  right: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #999;
+  pointer-events: none;
+  transition: transform 0.15s;
+}
+
+.ss-trigger[aria-expanded="true"] .ss-trigger__arrow {
+  transform: translateY(-50%) rotate(180deg);
+}
+
+/* ── Open list (rendered in document.body) ── */
+.ss-panel {
+  --ss-accent: #6f0047;
+  --ss-accent-soft: rgba(111, 0, 71, 0.08);
+  position: fixed;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  background: #fff;
+  border: 1px solid #e2d6dc;
+  border-radius: 6px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+  color: #2a1a22;
+  overflow: hidden;
+  animation: ss-fade-in 0.12s ease-out;
+}
+
+@keyframes ss-fade-in {
+  from { opacity: 0; transform: translateY(-2px); }
+  to   { opacity: 1; transform: none; }
+}
+
+.ss-search {
+  position: relative;
+  flex-shrink: 0;
+  padding: 8px;
+  border-bottom: 1px solid #eee;
+}
+
+.ss-search__icon {
+  position: absolute;
+  left: 18px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #aaa;
+  pointer-events: none;
+}
+
+.ss-search__input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 10px 7px 30px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  font: inherit;
+  color: inherit;
+  background: #fff;
+  outline: none;
+}
+
+.ss-search__input:focus {
+  border-color: var(--ss-accent);
+  box-shadow: 0 0 0 3px var(--ss-accent-soft);
+}
+
+.ss-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.ss-option {
+  padding: 8px 12px;
+  line-height: 1.35;
+  cursor: pointer;
+  word-break: break-word;
+}
+
+.ss-option--active {
+  background: var(--ss-accent-soft);
+}
+
+.ss-option--selected {
+  color: var(--ss-accent);
+  font-weight: 600;
+}
+
+.ss-option--disabled {
+  color: #bbb;
+  cursor: not-allowed;
+}
+
+.ss-empty {
+  padding: 10px 12px;
+  color: #999;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ss-panel { animation: none; }
+  .ss-trigger__arrow { transition: none; }
+}

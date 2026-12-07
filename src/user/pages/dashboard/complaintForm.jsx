@@ -8,6 +8,7 @@ import "./complaintForm.css";
 import { useToast, ToastContainer } from "../../../shared/components/toast.jsx";
 import { complaint } from "../../../shared/utils/complaintCategory.js";
 import axios from "axios";
+import SearchableSelect from "../../../shared/components/searchableSelect.jsx";
 
 const Icon = ({ d, size = 18 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
@@ -286,25 +287,25 @@ const ComplaintFormContent = ({ toast }) => {
             <div className="cf-two-col">
               <div className="cf-col-group">
                 <label>Complaint Category <span className="required">*</span></label>
-                <select
+                <SearchableSelect
                   className={`cf-select${getFieldError("category") ? " cf-select--error" : ""}`}
                   value={form.category} onChange={handle("category")} onBlur={handleBlur("category")}
                 >
                   <option value="">— Select Category —</option>
                   {Object.keys(complaint).map(cat => <option key={cat} value={cat}>{cat}</option>)}
-                </select>
+                </SearchableSelect>
                 {getFieldError("category") && <span className="cf-field-error">{getFieldError("category")}</span>}
               </div>
               <div className="cf-col-group">
                 <label>Sub Category <span className="required">*</span></label>
-                <select
+                <SearchableSelect
                   className={`cf-select${getFieldError("subCategory") ? " cf-select--error" : ""}`}
                   value={form.subCategory} onChange={handle("subCategory")}
                   onBlur={handleBlur("subCategory")} disabled={!form.category}
                 >
                   <option value="">— Select Sub Category —</option>
                   {subCategories.map(sub => <option key={sub} value={sub}>{sub}</option>)}
-                </select>
+                </SearchableSelect>
                 {getFieldError("subCategory") && <span className="cf-field-error">{getFieldError("subCategory")}</span>}
               </div>
             </div>

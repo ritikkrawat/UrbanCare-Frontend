@@ -5,6 +5,7 @@ import MainNavbar from "../../components/MainNavbar/mainNavbar.jsx";
 import Sidebar from "../../components/Sidebar/sidebar.jsx";
 import { useNavigate } from "react-router-dom";
 import "./dashboard.css";
+import SearchableSelect from "../../../shared/components/searchableSelect.jsx";
 
 // ── Icon Helper ───────────────────────────────────────────────────────────────
 const Icon = ({ d, size = 20 }) => (
@@ -188,9 +189,9 @@ const ComplaintContent = () => {
         <div className="ud-controls">
           <div className="ud-controls__entries">
             <span className="ud-controls__entries-label">Show</span>
-            <select value={entries} onChange={(e) => setEntries(e.target.value)}>
+            <SearchableSelect value={entries} onChange={(e) => setEntries(e.target.value)}>
               {["10", "25", "50", "100"].map((n) => <option key={n}>{n}</option>)}
-            </select>
+            </SearchableSelect>
             <span className="ud-controls__entries-label">entries</span>
           </div>
           <div className="ud-controls__search">

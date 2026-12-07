@@ -298,6 +298,13 @@
   font-size: 13px;
 }
 
+.form-input:disabled,
+.form-select:disabled {
+  background-color: #f5f0f2;
+  color: #c4adb8;
+  cursor: not-allowed;
+}
+
 /* ── Password show/hide ── */
 .password-input-wrap {
   position: relative;

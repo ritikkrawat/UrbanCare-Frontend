@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import AdminLayout from "../../layouts/layout.jsx";
 import "./users.css";
+import SearchableSelect from "../../../shared/components/searchableSelect.jsx";
 
 const Icon = ({ d, size = 15 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
@@ -95,7 +96,7 @@ const ViewUserModal = ({ user, onClose }) => {
             </div>
             <div className="au-info-item">
               <div className="au-info-label">City</div>
-              <div className="au-info-value">{user.city || "—"}</div>
+              <div className="au-info-value">{user.city || user.district || "—"}</div>
             </div>
             <div className="au-info-item">
               <div className="au-info-label">State</div>
@@ -203,7 +204,7 @@ const Users = () => {
       (u.name   || "").toLowerCase().includes(q) ||
       (u.email  || "").toLowerCase().includes(q) ||
       (u.mobile || "").toLowerCase().includes(q) ||
-      (u.city   || "").toLowerCase().includes(q)
+      (u.city || u.district || "").toLowerCase().includes(q)
     );
     const matchFilter =
       filter === "all"    ? true :
@@ -313,16 +314,16 @@ const Users = () => {
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
-            <select className="au-filter-select" value={filter} onChange={(e) => setFilter(e.target.value)}>
+            <SearchableSelect className="au-filter-select" value={filter} onChange={(e) => setFilter(e.target.value)}>
               <option value="all">All Users</option>
               <option value="active">Active Only</option>
               <option value="banned">Banned Only</option>
-            </select>
+            </SearchableSelect>
             <div className="au-entries">
               Show
-              <select value={entries} onChange={(e) => setEntries(e.target.value)}>
+              <SearchableSelect value={entries} onChange={(e) => setEntries(e.target.value)}>
                 {["10","15","25","50"].map((n) => <option key={n}>{n}</option>)}
-              </select>
+              </SearchableSelect>
               entries
             </div>
           </div>
@@ -370,7 +371,7 @@ const Users = () => {
                     </td>
                     <td className="au-td-muted">{u.mobile || "—"}</td>
                     <td className="au-td-muted">{u.gender || "—"}</td>
-                    <td className="au-td-muted">{u.city || "—"}</td>
+                    <td className="au-td-muted">{u.city || u.district || "—"}</td>
                     <td style={{ fontWeight: 600, color: "var(--admin-primary)" }}>
                       {u.complaintCount || 0}
                     </td>

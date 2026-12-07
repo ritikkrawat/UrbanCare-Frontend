@@ -5,8 +5,10 @@ import MainNavbar from "../../components/MainNavbar/mainNavbar.jsx";
 import Sidebar from "../../components/Sidebar/sidebar.jsx";
 import { useNavigate } from "react-router-dom";
 import { statesData } from "../../../shared/utils/statesAndDistrict.js";
+import { useDistrictPlaces, pincodeForCity } from "../../../shared/utils/pincodes.js";
 import "./editProfile.css";
 import { useToast, ToastContainer } from "../../../shared/components/toast.jsx";
+import SearchableSelect from "../../../shared/components/searchableSelect.jsx";
 
 const Icon = ({ d, size = 18 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
@@ -44,12 +46,13 @@ const epRoutes = {
 const mandatoryFields = {
   name:   "Name",
   gender: "Gender",
+  city:   "City / Town",
   mobile: "Mobile Number",
   email:  "Email Address",
 };
 
 const emptyForm = {
-  name: "", gender: "", country: "", state: "", district: "",
+  name: "", gender: "", country: "", state: "", district: "", city: "",
   pincode: "", address1: "", address2: "", phone: "", mobile: "", email: "",
 };
 
@@ -65,6 +68,11 @@ const EditProfileContent = ({ toast }) => {
     ? statesData.states.find((s) => s.state === form.state)?.districts || []
     : [];
 
+  // Places and pincodes for the chosen district: City suggestions and pincode auto-fill
+  const districtPlaces = useDistrictPlaces(form.state, form.district);
+  const cityPincodes   = districtPlaces.pincodesFor(form.city);
+  const autoPincode    = useRef(""); // the pincode we filled in, so we can clear it if the city changes
+
   useEffect(() => {
     const fetchProfile = async () => {
       try {
@@ -78,6 +86,10 @@ const EditProfileContent = ({ toast }) => {
         if (res.ok) {
           const fetched = {
             ...emptyForm, ...data.user,
+            state:    data.user.state    || "",
+            district: data.user.district || "",
+            city:     data.user.city     || "",
+            pincode:  data.user.pincode  || "",
             address1: data.user.address1 || "",
             address2: data.user.address2 || "",
           };
@@ -98,8 +110,25 @@ const EditProfileContent = ({ toast }) => {
     setTouched(prev => ({ ...prev, [field]: true }));
 
   const handleStateChange = (e) => {
-    setForm(prev => ({ ...prev, state: e.target.value, district: "" }));
-    setTouched(prev => ({ ...prev, state: true, district: false }));
+    setForm(prev => ({ ...prev, state: e.target.value, district: "", city: "", pincode: "" }));
+    setTouched(prev => ({ ...prev, state: true, district: false, city: false, pincode: false }));
+    autoPincode.current = "";
+  };
+
+  // A new district has a different set of places and pincodes
+  const handleDistrictChange = (e) => {
+    setForm(prev => ({ ...prev, district: e.target.value, city: "", pincode: "" }));
+    setTouched(prev => ({ ...prev, district: true, city: false, pincode: false }));
+    autoPincode.current = "";
+  };
+
+  const handleCityChange = (e) => {
+    const city    = e.target.value;
+    const matches = districtPlaces.pincodesFor(city);
+    const pincode = pincodeForCity(matches, form.pincode, autoPincode.current);
+    autoPincode.current = matches.length ? pincode : "";
+    setForm(prev => ({ ...prev, city, pincode }));
+    setTouched(prev => ({ ...prev, city: true }));
   };
 
   const getFieldError = (field) => {
@@ -128,6 +157,8 @@ const EditProfileContent = ({ toast }) => {
       Object.keys(mandatoryFields).some(
         f => (form[f]?.trim() ?? "") !== (originalForm.current[f]?.trim() ?? "")
       ) ||
+      (form.state    ?? "") !== (originalForm.current.state    ?? "") ||
+      (form.district ?? "") !== (originalForm.current.district ?? "") ||
       (form.address1?.trim() ?? "") !== (originalForm.current.address1?.trim() ?? "") ||
       (form.address2?.trim() ?? "") !== (originalForm.current.address2?.trim() ?? "") ||
       (form.pincode?.trim()  ?? "") !== (originalForm.current.pincode?.trim()  ?? "")
@@ -230,13 +261,13 @@ const EditProfileContent = ({ toast }) => {
           <div className="ep-form-row">
             <label className="ep-form-row__label">State</label>
             <div className="ep-form-row__field">
-              <select
+              <SearchableSelect
                 className={`ep-select${getFieldError("state") ? " ep-input--error" : ""}`}
                 value={form.state} onChange={handleStateChange} onBlur={handleBlur("state")}
               >
                 <option value="">— Select State —</option>
                 {allStates.map((s, i) => <option key={i} value={s}>{s}</option>)}
-              </select>
+              </SearchableSelect>
               {getFieldError("state") && <span className="ep-field-error">{getFieldError("state")}</span>}
             </div>
           </div>
@@ -245,15 +276,48 @@ const EditProfileContent = ({ toast }) => {
           <div className="ep-form-row">
             <label className="ep-form-row__label">District</label>
             <div className="ep-form-row__field">
-              <select
+              <SearchableSelect
                 className={`ep-select${getFieldError("district") ? " ep-input--error" : ""}`}
-                value={form.district} onChange={handle("district")} onBlur={handleBlur("district")}
+                value={form.district} onChange={handleDistrictChange} onBlur={handleBlur("district")}
                 disabled={!form.state}
               >
                 <option value="">— Select District —</option>
                 {allDistricts.map((d, i) => <option key={i} value={d}>{d}</option>)}
-              </select>
+              </SearchableSelect>
               {getFieldError("district") && <span className="ep-field-error">{getFieldError("district")}</span>}
+            </div>
+          </div>
+
+          {/* City */}
+          <div className="ep-form-row">
+            <label className="ep-form-row__label">City / Town <span className="required">*</span></label>
+            <div className="ep-form-row__field">
+              {form.district && !districtPlaces.loading && !districtPlaces.places.length ? (
+                // place list could not be loaded: let the user type the city instead
+                <input
+                  className={`ep-input${getFieldError("city") ? " ep-input--error" : ""}`}
+                  value={form.city} onChange={handleCityChange} onBlur={handleBlur("city")}
+                  placeholder="Enter your city or town"
+                />
+              ) : (
+                <SearchableSelect
+                  className={`ep-select${getFieldError("city") ? " ep-input--error" : ""}`}
+                  value={form.city} onChange={handleCityChange} onBlur={handleBlur("city")}
+                  disabled={!form.district || districtPlaces.loading}
+                >
+                  <option value="">
+                    {districtPlaces.loading ? "Loading…" : "— Select City / Town —"}
+                  </option>
+                  {/* a saved city that is not in the list (entered before this list existed) */}
+                  {form.city && !districtPlaces.loading && !districtPlaces.places.some((p) => p.name === form.city) && (
+                    <option value={form.city}>{form.city}</option>
+                  )}
+                  {districtPlaces.places.map((p) => (
+                    <option key={p.name} value={p.name}>{p.name}</option>
+                  ))}
+                </SearchableSelect>
+              )}
+              {getFieldError("city") && <span className="ep-field-error">{getFieldError("city")}</span>}
             </div>
           </div>
 
@@ -264,8 +328,16 @@ const EditProfileContent = ({ toast }) => {
               <input
                 className={`ep-input${getFieldError("pincode") ? " ep-input--error" : ""}`}
                 value={form.pincode} onChange={handle("pincode")} onBlur={handleBlur("pincode")}
+                list="ep-pincode-options"
+                inputMode="numeric" autoComplete="off"
                 placeholder="6-digit pincode" maxLength={6}
               />
+              {/* the city's pincodes if it matched a place, otherwise all in the district */}
+              <datalist id="ep-pincode-options">
+                {(cityPincodes.length ? cityPincodes : districtPlaces.pincodes).map((pin) => (
+                  <option key={pin} value={pin} />
+                ))}
+              </datalist>
               {getFieldError("pincode") && <span className="ep-field-error">{getFieldError("pincode")}</span>}
             </div>
           </div>

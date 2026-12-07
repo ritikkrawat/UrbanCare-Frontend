@@ -208,7 +208,8 @@
   color: #9a7a8a;
 }
 
-.ud-controls__entries select {
+.ud-controls__entries select,
+.ud-controls__entries .ss-trigger {
   border: 1.5px solid #ddd0d5;
   border-radius: 4px;
   padding: 5px 8px;
@@ -221,7 +222,8 @@
   transition: border-color 0.15s;
 }
 
-.ud-controls__entries select:focus {
+.ud-controls__entries select:focus,
+.ud-controls__entries .ss-trigger:focus {
   border-color: #6f0047;
 }
 
@@ -721,6 +723,7 @@
 .ud-modal__btn:focus,
 .ud-pagination__btn:focus,
 .ud-controls__entries select:focus,
+.ud-controls__entries .ss-trigger:focus,
 .ud-controls__search input:focus {
   outline-offset: 2px;
 }

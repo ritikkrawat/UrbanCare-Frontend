@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import AdminLayout from "../../layouts/layout.jsx";
 import "./officers.css";
+import SearchableSelect from "../../../shared/components/searchableSelect.jsx";
 
 const Icon = ({ d, size = 15 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
@@ -155,11 +156,11 @@ const OfficerFormModal = ({ officer, onClose, onSave }) => {
           <div className="ao-form-2col">
             <div className="ao-form-row">
               <label className="ao-form-label">Department <span>*</span></label>
-              <select className={`ao-form-select${getErr("department") ? " ao-form-input--error" : ""}`}
+              <SearchableSelect className={`ao-form-select${getErr("department") ? " ao-form-input--error" : ""}`}
                 value={form.department} onChange={f("department")}>
                 <option value="">— Select Department —</option>
                 {DEPARTMENTS.map((d) => <option key={d} value={d}>{d}</option>)}
-              </select>
+              </SearchableSelect>
               {getErr("department") && <span className="ao-form-error">{getErr("department")}</span>}
             </div>
             <div className="ao-form-row">
@@ -172,11 +173,11 @@ const OfficerFormModal = ({ officer, onClose, onSave }) => {
           {isEdit && (
             <div className="ao-form-row">
               <label className="ao-form-label">Status</label>
-              <select className="ao-form-select" value={form.isActive ? "true" : "false"}
+              <SearchableSelect className="ao-form-select" value={form.isActive ? "true" : "false"}
                 onChange={(e) => setForm((p) => ({ ...p, isActive: e.target.value === "true" }))}>
                 <option value="true">Active</option>
                 <option value="false">Inactive</option>
-              </select>
+              </SearchableSelect>
             </div>
           )}
         </div>
@@ -441,19 +442,19 @@ const Officers = () => {
               <span className="ao-search-icon"><Icon d={icons.search} size={13} /></span>
               <input placeholder="Search name, department, zone…" value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
-            <select className="ao-filter-select" value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
+            <SearchableSelect className="ao-filter-select" value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
               <option value="">All Departments</option>
               {DEPARTMENTS.map((d) => <option key={d} value={d}>{d}</option>)}
-            </select>
+            </SearchableSelect>
             <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--admin-text-muted)" }}>
               Show
-              <select
+              <SearchableSelect
                 value={entries}
                 onChange={(e) => { setEntries(e.target.value); setPage(1); }}
                 style={{ padding: "4px 6px", border: "1px solid var(--admin-border)", borderRadius: "var(--radius-sm)", background: "var(--admin-bg)", fontSize: 12 }}
               >
                 {["10", "15", "25", "50"].map((n) => <option key={n}>{n}</option>)}
-              </select>
+              </SearchableSelect>
               entries
             </div>
           </div>

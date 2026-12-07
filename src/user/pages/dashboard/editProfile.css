@@ -195,6 +195,7 @@
   cursor: pointer;
 }
 
+.ep-input:disabled,
 .ep-select:disabled {
   background-color: #f5f0f2;
   color: #c4adb8;

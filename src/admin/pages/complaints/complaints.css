@@ -181,7 +181,8 @@
   display: flex; align-items: center; gap: 6px;
   font-size: 12px; color: var(--admin-text-muted);
 }
-.ac-entries select {
+.ac-entries select,
+.ac-entries .ss-trigger {
   padding: 4px 6px;
   border: 1px solid var(--admin-border);
   border-radius: var(--radius-sm);

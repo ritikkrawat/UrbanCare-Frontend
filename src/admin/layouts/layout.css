@@ -3,6 +3,9 @@
 .al-layout {
   display: flex;
   min-height: 100vh;
+  /* colours for the open list of searchable dropdowns (see shared/components/searchableSelect) */
+  --ss-accent: var(--admin-primary);
+  --ss-accent-soft: var(--admin-primary-light);
 }
 
 .al-main {

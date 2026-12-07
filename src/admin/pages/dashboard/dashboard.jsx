@@ -271,7 +271,7 @@ const Dashboard = () => {
                   <tr key={u._id}>
                     <td style={{ fontWeight: 500 }}>{u.name}</td>
                     <td className="ad-td-muted">{u.email}</td>
-                    <td className="ad-td-muted">{u.city || "—"}</td>
+                    <td className="ad-td-muted">{u.city || u.district || "—"}</td>
                     <td className="ad-td-muted">{formatDate(u.createdAt)}</td>
                   </tr>
                 ))

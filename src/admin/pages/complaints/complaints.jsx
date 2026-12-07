@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import AdminLayout from "../../layouts/layout.jsx";
 import "./complaints.css";
+import SearchableSelect from "../../../shared/components/searchableSelect.jsx";
 
 const Icon = ({ d, size = 15 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
@@ -146,20 +147,20 @@ const ViewModal = ({ complaint: c, onClose, onStatusUpdate, officers }) => {
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 14 }}>
             <div className="ac-modal-row" style={{ margin: 0 }}>
               <label className="ac-modal-label">Update Status</label>
-              <select className="ac-modal-select" value={status} onChange={(e) => setStatus(e.target.value)}>
+              <SearchableSelect className="ac-modal-select" value={status} onChange={(e) => setStatus(e.target.value)}>
                 {["Pending", "In Progress", "Resolved", "Closed"].map((s) => (
                   <option key={s} value={s}>{s}</option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
             <div className="ac-modal-row" style={{ margin: 0 }}>
               <label className="ac-modal-label">Assign Officer</label>
-              <select className="ac-modal-select" value={officer} onChange={(e) => setOfficer(e.target.value)}>
+              <SearchableSelect className="ac-modal-select" value={officer} onChange={(e) => setOfficer(e.target.value)}>
                 <option value="">— Unassigned —</option>
                 {officers.map((o) => (
                   <option key={o._id} value={o._id}>{o.name} ({o.department})</option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
           </div>
 
@@ -399,26 +400,26 @@ const Complaints = () => {
         </div>
         <div className="ac-filter-group">
           <span className="ac-filter-label">Status</span>
-          <select className="ac-filter-select" value={status} onChange={(e) => setStatus(e.target.value)}>
+          <SearchableSelect className="ac-filter-select" value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="">All Status</option>
             {["Pending", "In Progress", "Resolved", "Closed"].map((s) => (
               <option key={s} value={s}>{s}</option>
             ))}
-          </select>
+          </SearchableSelect>
         </div>
         <div className="ac-filter-group">
           <span className="ac-filter-label">Priority</span>
-          <select className="ac-filter-select" value={priority} onChange={(e) => setPriority(e.target.value)}>
+          <SearchableSelect className="ac-filter-select" value={priority} onChange={(e) => setPriority(e.target.value)}>
             <option value="">All Priority</option>
             {["Low", "Medium", "High"].map((p) => <option key={p} value={p}>{p}</option>)}
-          </select>
+          </SearchableSelect>
         </div>
         <div className="ac-filter-group">
           <span className="ac-filter-label">Category</span>
-          <select className="ac-filter-select" value={category} onChange={(e) => setCategory(e.target.value)}>
+          <SearchableSelect className="ac-filter-select" value={category} onChange={(e) => setCategory(e.target.value)}>
             <option value="">All Categories</option>
             {categories.map((cat) => <option key={cat} value={cat}>{cat}</option>)}
-          </select>
+          </SearchableSelect>
         </div>
         <div className="ac-filter-group">
           <span className="ac-filter-label">From Date</span>
@@ -444,9 +445,9 @@ const Complaints = () => {
           </div>
           <div className="ac-entries">
             Show
-            <select value={entries} onChange={(e) => setEntries(e.target.value)}>
+            <SearchableSelect value={entries} onChange={(e) => setEntries(e.target.value)}>
               {["10","15","25","50","100"].map((n) => <option key={n}>{n}</option>)}
-            </select>
+            </SearchableSelect>
             entries
           </div>
         </div>
@@ -455,7 +456,7 @@ const Complaints = () => {
         {selected.length > 0 && (
           <div className="ac-bulk-bar">
             <span className="ac-bulk-bar__info">{selected.length} selected</span>
-            <select
+            <SearchableSelect
               className="ac-filter-select"
               style={{ minWidth: 130 }}
               value={bulkStatus}
@@ -465,7 +466,7 @@ const Complaints = () => {
               {["Pending", "In Progress", "Resolved", "Closed"].map((s) => (
                 <option key={s} value={s}>{s}</option>
               ))}
-            </select>
+            </SearchableSelect>
             <button className="ac-bulk-btn" onClick={handleBulkStatus} disabled={!bulkStatus}>
               <Icon d={icons.check} size={12} /> Apply
             </button>

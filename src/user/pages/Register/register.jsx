@@ -3,9 +3,11 @@ import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import { useState, useRef, useEffect } from "react";
 import { statesData } from "../../../shared/utils/statesAndDistrict.js";
+import { useDistrictPlaces, pincodeForCity } from "../../../shared/utils/pincodes.js";
 import { useAuth } from "../../../context/authContext.jsx";
 import { useToast, ToastContainer } from "../../../shared/components/toast.jsx";
 import MainLayout from "../../layouts/mainLayout.jsx";
+import SearchableSelect from "../../../shared/components/searchableSelect.jsx";
 
 /* ─── OTP helpers ──────────────────────────────────────────── */
 const OTP_EXPIRY_SECONDS = 120;
@@ -174,7 +176,7 @@ const Register = () => {
   const { toasts, toast, removeToast } = useToast();
 
   const [formData, setFormData] = useState({
-    name: "", gender: "", state: "", district: "", pincode: "",
+    name: "", gender: "", state: "", district: "", city: "", pincode: "",
     mobileNumber: "", email: "", password: "",
     premiseNumber: "", subLocality: ""
   });
@@ -187,6 +189,7 @@ const Register = () => {
     gender:        "Gender",
     state:         "State",
     district:      "District",
+    city:          "City / Town",
     premiseNumber: "Premise Number",
     mobileNumber:  "Mobile Number",
     email:         "Email Address",
@@ -220,9 +223,14 @@ const Register = () => {
     ? statesData.states.find((s) => s.state === formData.state)?.districts || []
     : [];
 
+  // Places and pincodes for the chosen district: City suggestions and pincode auto-fill
+  const districtPlaces = useDistrictPlaces(formData.state, formData.district);
+  const cityPincodes   = districtPlaces.pincodesFor(formData.city);
+  const autoPincode    = useRef(""); // the pincode we filled in, so we can clear it if the city changes
+
   const isRegisterValid =
     formData.name.trim() && formData.gender && formData.state &&
-    formData.district && formData.mobileNumber.trim() &&
+    formData.district && formData.city.trim() && formData.mobileNumber.trim() &&
     formData.email.trim() && formData.password.trim() &&
     formData.premiseNumber.trim() &&
     /^\d{10}$/.test(formData.mobileNumber) &&
@@ -237,8 +245,25 @@ const Register = () => {
     const { name, value } = e.target;
 
     if (name === "state") {
-      setFormData((prev) => ({ ...prev, state: value, district: "" }));
-      setTouched((prev) => ({ ...prev, state: true, district: false }));
+      setFormData((prev) => ({ ...prev, state: value, district: "", city: "", pincode: "" }));
+      setTouched((prev) => ({ ...prev, state: true, district: false, city: false, pincode: false }));
+      autoPincode.current = "";
+      return;
+    }
+
+    // A new district has a different set of places and pincodes
+    if (name === "district") {
+      setFormData((prev) => ({ ...prev, district: value, city: "", pincode: "" }));
+      setTouched((prev) => ({ ...prev, city: false, pincode: false }));
+      autoPincode.current = "";
+      return;
+    }
+
+    if (name === "city") {
+      const matches = districtPlaces.pincodesFor(value);
+      const pincode = pincodeForCity(matches, formData.pincode, autoPincode.current);
+      autoPincode.current = matches.length ? pincode : "";
+      setFormData((prev) => ({ ...prev, city: value, pincode }));
       return;
     }
 
@@ -296,6 +321,7 @@ const Register = () => {
           gender:   formData.gender,
           state:    formData.state,
           district: formData.district,
+          city:     formData.city.trim(),
           pincode:  formData.pincode,
           address1: formData.premiseNumber,
           address2: formData.subLocality,
@@ -428,22 +454,22 @@ const Register = () => {
                     </div>
                   </div>
 
-                  <div className="form-row three-column">
+                  <div className="form-row two-column">
                     <div className="form-group">
                       <label className="field-label">State <span className="required">*</span></label>
-                      <select
+                      <SearchableSelect
                         name="state"
                         className={`form-select ${getFieldError("state") ? "input-error" : ""}`}
                         onChange={handleInputChange} onBlur={handleBlur} value={formData.state}
                       >
                         <option value="">— Select State —</option>
                         {allStates.map((s, i) => <option key={i} value={s}>{s}</option>)}
-                      </select>
+                      </SearchableSelect>
                       {getFieldError("state") && <span className="field-error">{getFieldError("state")}</span>}
                     </div>
                     <div className="form-group">
                       <label className="field-label">District <span className="required">*</span></label>
-                      <select
+                      <SearchableSelect
                         name="district"
                         className={`form-select ${getFieldError("district") ? "input-error" : ""}`}
                         onChange={handleInputChange} onBlur={handleBlur} value={formData.district}
@@ -451,8 +477,38 @@ const Register = () => {
                       >
                         <option value="">— Select District —</option>
                         {allDistricts.map((d, i) => <option key={i} value={d}>{d}</option>)}
-                      </select>
+                      </SearchableSelect>
                       {getFieldError("district") && <span className="field-error">{getFieldError("district")}</span>}
+                    </div>
+                  </div>
+
+                  <div className="form-row two-column">
+                    <div className="form-group">
+                      <label className="field-label">City / Town <span className="required">*</span></label>
+                      {formData.district && !districtPlaces.loading && !districtPlaces.places.length ? (
+                        // place list could not be loaded: let the user type the city instead
+                        <input
+                          type="text" name="city"
+                          className={`form-input ${getFieldError("city") ? "input-error" : ""}`}
+                          onChange={handleInputChange} onBlur={handleBlur} value={formData.city}
+                          placeholder="Enter your city or town"
+                        />
+                      ) : (
+                        <SearchableSelect
+                          name="city"
+                          className={`form-select ${getFieldError("city") ? "input-error" : ""}`}
+                          onChange={handleInputChange} onBlur={handleBlur} value={formData.city}
+                          disabled={!formData.district || districtPlaces.loading}
+                        >
+                          <option value="">
+                            {districtPlaces.loading ? "Loading…" : "— Select City / Town —"}
+                          </option>
+                          {districtPlaces.places.map((p) => (
+                            <option key={p.name} value={p.name}>{p.name}</option>
+                          ))}
+                        </SearchableSelect>
+                      )}
+                      {getFieldError("city") && <span className="field-error">{getFieldError("city")}</span>}
                     </div>
                     <div className="form-group">
                       <label className="field-label">Pincode</label>
@@ -460,8 +516,17 @@ const Register = () => {
                         type="text" name="pincode"
                         className={`form-input ${getFieldError("pincode") ? "input-error" : ""}`}
                         onChange={handleInputChange} onBlur={handleBlur} value={formData.pincode}
+                        list="reg-pincode-options"
+                        inputMode="numeric" maxLength={6}
                         placeholder="6-digit pincode"
+                        autoComplete="off"
                       />
+                      {/* the city's pincodes if it matched a place, otherwise all in the district */}
+                      <datalist id="reg-pincode-options">
+                        {(cityPincodes.length ? cityPincodes : districtPlaces.pincodes).map((pin) => (
+                          <option key={pin} value={pin} />
+                        ))}
+                      </datalist>
                       {getFieldError("pincode") && <span className="field-error">{getFieldError("pincode")}</span>}
                     </div>
                   </div>

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import AdminLayout from "../../layouts/layout.jsx";
 import "./settings.css";
+import SearchableSelect from "../../../shared/components/searchableSelect.jsx";
 
 const Icon = ({ d, size = 15 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
@@ -514,30 +515,30 @@ const AppearanceSection = ({ settings, onSave }) => {
         <div className="st-form-2col">
           <div className="st-form-row">
             <label className="st-form-label">Date Format</label>
-            <select className="st-select" value={form.dateFormat} onChange={f("dateFormat")}>
+            <SearchableSelect className="st-select" value={form.dateFormat} onChange={f("dateFormat")}>
               <option value="DD MMM YYYY">DD MMM YYYY</option>
               <option value="MM/DD/YYYY">MM/DD/YYYY</option>
               <option value="YYYY-MM-DD">YYYY-MM-DD</option>
-            </select>
+            </SearchableSelect>
           </div>
           <div className="st-form-row">
             <label className="st-form-label">Timezone</label>
-            <select className="st-select" value={form.timezone} onChange={f("timezone")}>
+            <SearchableSelect className="st-select" value={form.timezone} onChange={f("timezone")}>
               <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
               <option value="UTC">UTC</option>
               <option value="America/New_York">America/New_York (EST)</option>
               <option value="Europe/London">Europe/London (GMT)</option>
-            </select>
+            </SearchableSelect>
           </div>
         </div>
 
         <div className="st-form-row">
           <label className="st-form-label">Language</label>
-          <select className="st-select" value={form.language} onChange={f("language")} style={{ maxWidth: 220 }}>
+          <SearchableSelect className="st-select" value={form.language} onChange={f("language")} style={{ maxWidth: 220 }}>
             <option value="en-IN">English (India)</option>
             <option value="en-US">English (US)</option>
             <option value="hi-IN">Hindi</option>
-          </select>
+          </SearchableSelect>
         </div>
 
         <div style={{ display: "flex", justifyContent: "flex-end" }}>

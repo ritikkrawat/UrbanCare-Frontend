@@ -5,6 +5,7 @@ import MainNavbar from "../../components/MainNavbar/mainNavbar.jsx";
 import { useNavigate } from "react-router-dom";
 import { useToast, ToastContainer } from "../../../shared/components/toast.jsx"; 
 import "./myComplaints.css";
+import SearchableSelect from "../../../shared/components/searchableSelect.jsx";
 
 // ── SVG Icon Helper ──────────────────────────────────────────────────────────
 const Icon = ({ d, size = 18 }) => (
@@ -384,7 +385,7 @@ const MyComplaintsContent = ({ toast }) => {
             />
           </div>
 
-          <select
+          <SearchableSelect
             className="mc-filter-select"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
@@ -394,9 +395,9 @@ const MyComplaintsContent = ({ toast }) => {
             <option value="In Progress">In Progress</option>
             <option value="Closed">Closed</option>
             <option value="Resolved">Resolved</option>
-          </select>
+          </SearchableSelect>
 
-          <select
+          <SearchableSelect
             className="mc-filter-select"
             value={priorityFilter}
             onChange={(e) => setPriorityFilter(e.target.value)}
@@ -405,7 +406,7 @@ const MyComplaintsContent = ({ toast }) => {
             <option value="Low">Low</option>
             <option value="Medium">Medium</option>
             <option value="High">High</option>
-          </select>
+          </SearchableSelect>
 
           <ViewToggle view={view} setView={setView} />
 
