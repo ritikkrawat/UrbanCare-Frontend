@@ -1,569 +1,458 @@
-import { useState, useEffect, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
-import AdminLayout from "../../layouts/layout.jsx";
-import "./officers.css";
-import SearchableSelect from "../../../shared/components/searchableSelect.jsx";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { toast } from "sonner";
+import { Ellipsis, Eye, Inbox, Pencil, Plus, RefreshCw, Search, ShieldCheck, Trash2 } from "lucide-react";
+import { api } from "../../lib/api";
+import { cn } from "../../lib/utils";
+import { DEPARTMENTS, formatDate, formatNumber } from "../../lib/format";
+import { Button } from "../../components/ui/button";
+import { Card } from "../../components/ui/card";
+import { Combobox } from "../../components/ui/combobox";
+import { Field, Input } from "../../components/ui/form-controls";
+import { Alert, Avatar, Badge, Skeleton } from "../../components/ui/misc";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+  Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle,
+} from "../../components/ui/dialog";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, Tabs, TabsList, TabsTrigger,
+} from "../../components/ui/menu";
+import { ConfirmDialog, EmptyState, PageHeader, paginate, Spinner, StatusBadge, TablePagination } from "../../components/shared";
 
-const Icon = ({ d, size = 15 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
-    stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-    <path d={d} />
-  </svg>
-);
+const departmentOptions = DEPARTMENTS.map((d) => ({ value: d, label: d }));
 
-const icons = {
-  officers: "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M22 11l-4 4-2-2",
-  active:   "M22 11.08V12a10 10 0 1 1-5.93-9.14 M22 4L12 14.01l-3-3",
-  inactive: "M12 2a10 10 0 1 0 0 20A10 10 0 0 0 12 2z M18.364 5.636L5.636 18.364",
-  search:   "M21 21l-4.35-4.35M17 11A6 6 0 1 1 5 11a6 6 0 0 1 12 0z",
-  plus:     "M12 5v14M5 12h14",
-  edit:     "M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7 M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z",
-  trash:    "M3 6h18 M19 6l-1 14H6L5 6 M10 11v6 M14 11v6 M9 6V4h6v2",
-  eye:      "M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
-  close:    "M18 6L6 18M6 6l12 12",
-  refresh:  "M23 4v6h-6 M1 20v-6h6 M3.51 9a9 9 0 0 1 14.85-3.36L23 10 M1 14l4.64 4.36A9 9 0 0 0 20.49 15",
-  check:    "M20 6L9 17l-5-5",
-  inbox:    "M22 12h-6l-2 3H10l-2-3H2 M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z",
-};
+function ActiveBadge({ active }) {
+  return active ? <Badge variant="secondary">Active</Badge> : <Badge variant="outline" className="text-muted-foreground">Inactive</Badge>;
+}
 
-const DEPARTMENTS = [
-  "Sanitation & Garbage", "Street Light & Electricity", "Traffic & Roads", "Parks & Public Spaces",
-  "Animal Issues", "Water Supply & Drainage", "Noise & Pollution", "Safety & Emergency", "Public Health & Hygiene"
-];
-
-const formatDate = (iso) => iso
-  ? new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
-  : "—";
-
-// ── Add / Edit Modal ──────────────────────────────────────────────────────────
-const OfficerFormModal = ({ officer, onClose, onSave }) => {
+// ── Add / edit ───────────────────────────────────────────────────────────────
+function OfficerDialog({ officer, onClose, onSaved }) {
   const isEdit = !!officer;
   const [form, setForm] = useState({
-    name:       officer?.name       || "",
-    email:      officer?.email      || "",
-    mobile:     officer?.mobile     || "",
-    password:   "",
+    name: officer?.name || "",
+    email: officer?.email || "",
+    mobile: officer?.mobile || "",
+    password: "",
     department: officer?.department || "",
-    zone:       officer?.zone       || "",
-    isActive:   officer?.isActive   ?? true,
+    zone: officer?.zone || "",
+    isActive: officer?.isActive ?? true,
   });
-  const [touched,  setTouched ] = useState({});
-  const [saving,   setSaving  ] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [apiError, setApiError] = useState("");
 
-  const getErr = (field) => {
-    if (!touched[field]) return "";
-    if (field === "password" && isEdit) return ""; // optional on edit
-    if (!form[field]?.trim()) {
-      const labels = { name: "Name", email: "Email", mobile: "Mobile", password: "Password", department: "Department" };
-      return labels[field] ? `${labels[field]} is required` : "";
-    }
-    if (field === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form[field]))
-      return "Enter a valid email";
-    if (field === "mobile" && !/^\d{10}$/.test(form[field]))
-      return "Enter a valid 10-digit mobile";
-    return "";
+  const errors = {
+    name: !form.name.trim() && "Enter the officer's name.",
+    email: !form.email.trim() ? "Enter an email address." : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()) && "Enter a valid email address.",
+    mobile: !/^\d{10}$/.test(form.mobile.trim()) && "Enter a 10-digit mobile number.",
+    password: !isEdit && !form.password && "Set a password.",
+    department: !form.department && "Choose a department.",
   };
+  const err = (f) => (submitted ? errors[f] || "" : "");
+  const set = (field) => (e) => setForm((p) => ({ ...p, [field]: e.target.value }));
 
-  const handleSubmit = async () => {
-    const required = isEdit
-      ? ["name", "email", "mobile", "department"]
-      : ["name", "email", "mobile", "password", "department"];
-    setTouched(required.reduce((a, f) => ({ ...a, [f]: true }), {}));
-    if (required.some((f) => getErr(f) || (!isEdit && f === "password" && !form.password.trim()))) return;
-
+  const submit = async (e) => {
+    e.preventDefault();
+    setSubmitted(true);
+    if (Object.values(errors).some(Boolean)) return;
     setSaving(true);
     setApiError("");
     try {
-      const token  = sessionStorage.getItem("adminToken");
-      const url    = isEdit
-        ? `${process.env.REACT_APP_API_URL}/api/admin/officer/${officer._id}`
-        : `${process.env.REACT_APP_API_URL}/api/admin/officer`;
-      const method = isEdit ? "PUT" : "POST";
-
-      const body = { ...form };
+      const body = { ...form, name: form.name.trim(), email: form.email.trim(), mobile: form.mobile.trim(), zone: form.zone.trim() };
       if (isEdit && !body.password) delete body.password;
-
-      const res  = await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body:    JSON.stringify(body),
-      });
-      const data = await res.json();
-
-      if (!res.ok) { setApiError(data.message || "Something went wrong"); return; }
-      onSave(data.officer, isEdit);
+      const data = await api(isEdit ? `/officer/${officer._id}` : "/officer", { method: isEdit ? "PUT" : "POST", body });
+      onSaved(data.officer, isEdit);
+      toast.success(isEdit ? `${body.name} updated` : `${body.name} added`);
       onClose();
-    } catch (err) {
-      setApiError("Server error. Please try again.");
+    } catch (error) {
+      setApiError(error.message);
     } finally {
       setSaving(false);
     }
   };
 
-  const f = (field) => (e) => {
-    setForm((p) => ({ ...p, [field]: e.target.value }));
-    setTouched((p) => ({ ...p, [field]: true }));
-  };
-
   return (
-    <div className="ao-modal-overlay" onClick={onClose}>
-      <div className="ao-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="ao-modal__head">
-          <span className="ao-modal__title">{isEdit ? "Edit Officer" : "Add New Officer"}</span>
-          <button className="ao-modal__close" onClick={onClose}><Icon d={icons.close} size={16} /></button>
-        </div>
-        <div className="ao-modal__body">
-          {apiError && (
-            <div style={{ background: "var(--admin-accent-light)", border: "1px solid #fca5a5", borderRadius: "var(--radius-sm)", padding: "9px 12px", fontSize: 13, color: "#991b1b", marginBottom: 14 }}>
-              {apiError}
-            </div>
-          )}
-
-          <div className="ao-form-2col">
-            <div className="ao-form-row">
-              <label className="ao-form-label">Full Name <span>*</span></label>
-              <input className={`ao-form-input${getErr("name") ? " ao-form-input--error" : ""}`}
-                placeholder="e.g. Rajesh Kumar" value={form.name} onChange={f("name")} />
-              {getErr("name") && <span className="ao-form-error">{getErr("name")}</span>}
-            </div>
-            <div className="ao-form-row">
-              <label className="ao-form-label">Email <span>*</span></label>
-              <input className={`ao-form-input${getErr("email") ? " ao-form-input--error" : ""}`}
-                type="email" placeholder="officer@urbancare.gov.in" value={form.email} onChange={f("email")} />
-              {getErr("email") && <span className="ao-form-error">{getErr("email")}</span>}
-            </div>
+    <Dialog open onOpenChange={(o) => !o && !saving && onClose()}>
+      <DialogContent className="max-w-xl">
+        <DialogHeader>
+          <DialogTitle>{isEdit ? "Edit officer" : "Add officer"}</DialogTitle>
+          <DialogDescription>
+            {isEdit ? "Update the officer's details." : "Officers can be assigned to complaints in their department."}
+          </DialogDescription>
+        </DialogHeader>
+        <form id="officer-form" onSubmit={submit} noValidate className="grid gap-4">
+          {apiError && <Alert variant="destructive">{apiError}</Alert>}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Full name" htmlFor="of-name" required error={err("name")}>
+              <Input id="of-name" value={form.name} onChange={set("name")} aria-invalid={!!err("name")} autoFocus />
+            </Field>
+            <Field label="Email" htmlFor="of-email" required error={err("email")}>
+              <Input id="of-email" type="email" value={form.email} onChange={set("email")} aria-invalid={!!err("email")} />
+            </Field>
+            <Field label="Mobile" htmlFor="of-mobile" required error={err("mobile")}>
+              <Input id="of-mobile" inputMode="numeric" maxLength={10} value={form.mobile} onChange={set("mobile")} aria-invalid={!!err("mobile")} />
+            </Field>
+            <Field
+              label="Password"
+              htmlFor="of-password"
+              required={!isEdit}
+              error={err("password")}
+              hint={isEdit ? "Leave blank to keep the current password." : undefined}
+            >
+              <Input id="of-password" type="password" autoComplete="new-password" value={form.password} onChange={set("password")} aria-invalid={!!err("password")} />
+            </Field>
+            <Field label="Department" htmlFor="of-department" required error={err("department")}>
+              <Combobox
+                id="of-department"
+                value={form.department}
+                onChange={(v) => setForm((p) => ({ ...p, department: v }))}
+                options={departmentOptions}
+                placeholder="Choose a department"
+                searchPlaceholder="Search departments…"
+                invalid={!!err("department")}
+              />
+            </Field>
+            <Field label="Zone / ward" htmlFor="of-zone">
+              <Input id="of-zone" value={form.zone} onChange={set("zone")} placeholder="e.g. North Zone, Ward 12" />
+            </Field>
+            {isEdit && (
+              <Field label="Status" htmlFor="of-active" hint="Inactive officers can't be assigned new complaints.">
+                <Combobox
+                  id="of-active"
+                  value={form.isActive ? "active" : "inactive"}
+                  onChange={(v) => setForm((p) => ({ ...p, isActive: v === "active" }))}
+                  options={[{ value: "active", label: "Active" }, { value: "inactive", label: "Inactive" }]}
+                />
+              </Field>
+            )}
           </div>
-
-          <div className="ao-form-2col">
-            <div className="ao-form-row">
-              <label className="ao-form-label">Mobile <span>*</span></label>
-              <input className={`ao-form-input${getErr("mobile") ? " ao-form-input--error" : ""}`}
-                placeholder="10-digit mobile" value={form.mobile} onChange={f("mobile")} maxLength={10} />
-              {getErr("mobile") && <span className="ao-form-error">{getErr("mobile")}</span>}
-            </div>
-            <div className="ao-form-row">
-              <label className="ao-form-label">
-                Password {isEdit ? <span style={{ color: "var(--admin-text-muted)", fontWeight: 400 }}>(leave blank to keep)</span> : <span>*</span>}
-              </label>
-              <input className={`ao-form-input${getErr("password") ? " ao-form-input--error" : ""}`}
-                type="password" placeholder={isEdit ? "Leave blank to keep current" : "Set password"}
-                value={form.password} onChange={f("password")} />
-              {getErr("password") && <span className="ao-form-error">{getErr("password")}</span>}
-            </div>
-          </div>
-
-          <div className="ao-form-2col">
-            <div className="ao-form-row">
-              <label className="ao-form-label">Department <span>*</span></label>
-              <SearchableSelect className={`ao-form-select${getErr("department") ? " ao-form-input--error" : ""}`}
-                value={form.department} onChange={f("department")}>
-                <option value="">— Select Department —</option>
-                {DEPARTMENTS.map((d) => <option key={d} value={d}>{d}</option>)}
-              </SearchableSelect>
-              {getErr("department") && <span className="ao-form-error">{getErr("department")}</span>}
-            </div>
-            <div className="ao-form-row">
-              <label className="ao-form-label">Zone / Ward</label>
-              <input className="ao-form-input" placeholder="e.g. North Zone, Ward 12"
-                value={form.zone} onChange={f("zone")} />
-            </div>
-          </div>
-
-          {isEdit && (
-            <div className="ao-form-row">
-              <label className="ao-form-label">Status</label>
-              <SearchableSelect className="ao-form-select" value={form.isActive ? "true" : "false"}
-                onChange={(e) => setForm((p) => ({ ...p, isActive: e.target.value === "true" }))}>
-                <option value="true">Active</option>
-                <option value="false">Inactive</option>
-              </SearchableSelect>
-            </div>
-          )}
-        </div>
-        <div className="ao-modal__footer">
-          <button className="ao-btn ao-btn--secondary" onClick={onClose} disabled={saving}>Cancel</button>
-          <button className="ao-btn ao-btn--primary" onClick={handleSubmit} disabled={saving}>
-            {saving ? "Saving…" : <><Icon d={icons.check} size={13} />{isEdit ? "Save Changes" : "Add Officer"}</>}
-          </button>
-        </div>
-      </div>
-    </div>
+        </form>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button type="submit" form="officer-form" disabled={saving}>
+            {saving && <Spinner />}
+            {isEdit ? "Save changes" : "Add officer"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
-};
+}
 
-// ── View Officer Modal ────────────────────────────────────────────────────────
-const ViewOfficerModal = ({ officer, onClose }) => {
-  const [stats,      setStats     ] = useState(null);
-  const [complaints, setComplaints] = useState([]);
-  const [loading,    setLoading   ] = useState(true);
+// ── Profile ──────────────────────────────────────────────────────────────────
+function OfficerSheet({ officer, onClose }) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    const fetch_ = async () => {
-      try {
-        const token = sessionStorage.getItem("adminToken");
-        const res   = await fetch(
-          `${process.env.REACT_APP_API_URL}/api/admin/officer/${officer._id}/complaints`,
-          { headers: { Authorization: `Bearer ${token}` } }
-        );
-        const data = await res.json();
-        setStats(data.stats || {});
-        setComplaints(data.complaints || []);
-      } catch (err) { console.error(err); }
-      finally { setLoading(false); }
-    };
-    fetch_();
+    api(`/officer/${officer._id}/complaints`)
+      .then((d) => setData({ stats: d.stats || {}, complaints: d.complaints || [] }))
+      .catch((err) => setError(err.message));
   }, [officer._id]);
 
-  const initials = officer.name?.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+  const stats = data?.stats || {};
 
   return (
-    <div className="ao-modal-overlay" onClick={onClose}>
-      <div className="ao-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="ao-modal__head">
-          <span className="ao-modal__title">Officer Profile</span>
-          <button className="ao-modal__close" onClick={onClose}><Icon d={icons.close} size={16} /></button>
-        </div>
-        <div className="ao-modal__body">
-          <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 18, paddingBottom: 18, borderBottom: "1px solid var(--admin-border-light)" }}>
-            <div style={{ width: 52, height: 52, borderRadius: "50%", background: "#e0f2fe", display: "flex", alignItems: "center", justifyContent: "center", color: "#0369a1", fontSize: 20, fontWeight: 700 }}>
-              {initials}
-            </div>
-            <div>
-              <div style={{ fontSize: 16, fontWeight: 600 }}>{officer.name}</div>
-              <div style={{ fontSize: 13, color: "var(--admin-text-muted)" }}>{officer.email}</div>
-              <span className={`ao-badge ${officer.isActive ? "ao-badge--active" : "ao-badge--inactive"}`} style={{ marginTop: 4, display: "inline-flex" }}>
-                {officer.isActive ? "Active" : "Inactive"}
-              </span>
+    <Sheet open onOpenChange={(o) => !o && onClose()}>
+      <SheetContent className="sm:max-w-lg">
+        <SheetHeader>
+          <div className="flex items-center gap-3">
+            <Avatar name={officer.name} className="size-11 text-sm" />
+            <div className="grid min-w-0 gap-1">
+              <SheetTitle className="truncate">{officer.name}</SheetTitle>
+              <SheetDescription className="truncate">{officer.department}</SheetDescription>
             </div>
           </div>
-
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 16 }}>
+        </SheetHeader>
+        <SheetBody className="grid content-start gap-7">
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-4">
             {[
-              { label: "Department", value: officer.department },
-              { label: "Zone / Ward", value: officer.zone || "—" },
-              { label: "Mobile", value: officer.mobile },
-              { label: "Joined", value: formatDate(officer.createdAt) },
-            ].map((item) => (
-              <div key={item.label} style={{ background: "var(--admin-bg)", borderRadius: "var(--radius-sm)", padding: "10px 12px" }}>
-                <div style={{ fontSize: 11, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.5px", color: "var(--admin-text-muted)", marginBottom: 3 }}>{item.label}</div>
-                <div style={{ fontSize: 13, fontWeight: 500 }}>{item.value}</div>
+              ["Status", <ActiveBadge active={officer.isActive} />],
+              ["Zone / ward", officer.zone],
+              ["Email", officer.email],
+              ["Mobile", officer.mobile],
+              ["Joined", formatDate(officer.createdAt)],
+            ].map(([label, value]) => (
+              <div key={label} className="grid gap-1">
+                <dt className="text-xs text-muted-foreground">{label}</dt>
+                <dd className="truncate text-sm">{value || "—"}</dd>
               </div>
             ))}
-          </div>
+          </dl>
 
-          {/* Performance */}
-          <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 10 }}>Performance</div>
-          {loading ? (
-            <div style={{ fontSize: 13, color: "var(--admin-text-muted)" }}>Loading…</div>
-          ) : (
-            <div className="ao-perf-grid">
-              <div className="ao-perf-card">
-                <div className="ao-perf-value">{stats?.total || 0}</div>
-                <div className="ao-perf-label">Assigned</div>
-              </div>
-              <div className="ao-perf-card">
-                <div className="ao-perf-value" style={{ color: "#15803d" }}>{stats?.resolved || 0}</div>
-                <div className="ao-perf-label">Resolved</div>
-              </div>
-              <div className="ao-perf-card">
-                <div className="ao-perf-value" style={{ color: "#b45309" }}>{stats?.pending || 0}</div>
-                <div className="ao-perf-label">Pending</div>
-              </div>
-            </div>
-          )}
-
-          {/* Recent complaints */}
-          {complaints.length > 0 && (
-            <>
-              <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 8, marginTop: 4 }}>Recent Assigned Complaints</div>
-              {complaints.slice(0, 4).map((c, i) => (
-                <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "7px 10px", background: "var(--admin-bg)", borderRadius: "var(--radius-sm)", marginBottom: 6, fontSize: 12 }}>
-                  <span style={{ fontFamily: "monospace", fontWeight: 600, color: "var(--admin-primary)" }}>{c.registrationNumber || c.complaintId}</span>
-                  <span style={{ color: "var(--admin-text-muted)" }}>{c.category}</span>
-                  <span style={{ fontWeight: 600 }}>{c.status}</span>
+          <section className="grid gap-3">
+            <h3 className="text-sm font-semibold">Workload</h3>
+            <div className="grid grid-cols-3 divide-x rounded-md border">
+              {[["Assigned", stats.total], ["Resolved", stats.resolved], ["Pending", stats.pending]].map(([label, value]) => (
+                <div key={label} className="px-4 py-3">
+                  <div className="text-xs text-muted-foreground">{label}</div>
+                  <div className="mt-1 text-xl font-semibold">{data ? formatNumber(value || 0) : <Skeleton className="h-7 w-8" />}</div>
                 </div>
               ))}
-            </>
-          )}
-        </div>
-        <div className="ao-modal__footer">
-          <button className="ao-btn ao-btn--secondary" onClick={onClose}>Close</button>
-        </div>
-      </div>
-    </div>
+            </div>
+          </section>
+
+          <section className="grid gap-3">
+            <h3 className="text-sm font-semibold">Assigned complaints</h3>
+            {error ? (
+              <p className="text-sm text-destructive">{error}</p>
+            ) : !data ? (
+              <div className="grid gap-2">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-12" />)}</div>
+            ) : data.complaints.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No complaints assigned yet.</p>
+            ) : (
+              <ul className="divide-y rounded-md border">
+                {data.complaints.map((c) => (
+                  <li key={c._id}>
+                    <Link to={`/admin/complaints?id=${c._id}`} className="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-muted/50">
+                      <div className="grid min-w-0 flex-1">
+                        <span className="font-mono text-xs font-medium">{c.registrationNumber || c.complaintId}</span>
+                        <span className="truncate text-sm text-muted-foreground">{c.category}</span>
+                      </div>
+                      <StatusBadge status={c.status} />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </SheetBody>
+      </SheetContent>
+    </Sheet>
   );
-};
+}
 
-// ── Delete Confirm ────────────────────────────────────────────────────────────
-const DeleteModal = ({ name, onCancel, onConfirm, loading }) => (
-  <div className="ao-modal-overlay" onClick={onCancel}>
-    <div className="ao-modal" style={{ maxWidth: 400 }} onClick={(e) => e.stopPropagation()}>
-      <div className="ao-modal__head">
-        <span className="ao-modal__title">Delete Officer</span>
-        <button className="ao-modal__close" onClick={onCancel}><Icon d={icons.close} size={16} /></button>
-      </div>
-      <div className="ao-modal__body">
-        <p style={{ fontSize: 13, color: "var(--admin-text-secondary)", lineHeight: 1.6 }}>
-          Are you sure you want to delete <strong>{name}</strong>? They will be unassigned from all complaints.
-        </p>
-      </div>
-      <div className="ao-modal__footer">
-        <button className="ao-btn ao-btn--secondary" onClick={onCancel} disabled={loading}>Cancel</button>
-        <button className="ao-btn ao-btn--danger" onClick={onConfirm} disabled={loading}>
-          {loading ? "Deleting…" : <><Icon d={icons.trash} size={13} /> Delete</>}
-        </button>
-      </div>
-    </div>
-  </div>
-);
-
-// ── Officers Page ─────────────────────────────────────────────────────────────
+// ── Page ─────────────────────────────────────────────────────────────────────
 const Officers = () => {
-  const navigate = useNavigate();
-  const [officers,  setOfficers ] = useState([]);
-  const [loading,   setLoading  ] = useState(true);
-  const [search,    setSearch   ] = useState("");
-  const [deptFilter,setDeptFilter] = useState("");
-  const [page,      setPage     ] = useState(1);
-  const [entries,   setEntries  ] = useState("15");
+  const [officers, setOfficers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [search, setSearch] = useState("");
+  const [department, setDepartment] = useState("");
+  const [tab, setTab] = useState("all");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
 
-  const [showAdd,      setShowAdd     ] = useState(false);
-  const [editTarget,   setEditTarget  ] = useState(null);
-  const [viewTarget,   setViewTarget  ] = useState(null);
+  const [editing, setEditing] = useState(null); // null | "new" | officer
+  const [viewTarget, setViewTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
-  const [deleting,     setDeleting    ] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
-  const fetchOfficers = useCallback(async () => {
+  const load = useCallback(async () => {
     setLoading(true);
+    setLoadError("");
     try {
-      const token = sessionStorage.getItem("adminToken");
-      const res   = await fetch(`${process.env.REACT_APP_API_URL}/api/admin/officers`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.status === 401) { navigate("/admin/login"); return; }
-      const data = await res.json();
+      const data = await api("/officers");
       setOfficers(data.officers || []);
-    } catch (err) { console.error(err); }
-    finally { setLoading(false); }
-  }, [navigate]);
+    } catch (err) {
+      setLoadError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  useEffect(() => { fetchOfficers(); }, [fetchOfficers]);
-  useEffect(() => { setPage(1); }, [search, deptFilter]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
-  const filtered = officers.filter((o) => {
-    const q = search.toLowerCase();
-    const matchSearch = !search || (
-      (o.name       || "").toLowerCase().includes(q) ||
-      (o.email      || "").toLowerCase().includes(q) ||
-      (o.department || "").toLowerCase().includes(q) ||
-      (o.zone       || "").toLowerCase().includes(q)
+  useEffect(() => {
+    setPage(1);
+  }, [search, department, tab, pageSize]);
+
+  const counts = useMemo(
+    () => ({ all: officers.length, active: officers.filter((o) => o.isActive).length, inactive: officers.filter((o) => !o.isActive).length }),
+    [officers]
+  );
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return officers.filter((o) => {
+      if (tab === "active" && !o.isActive) return false;
+      if (tab === "inactive" && o.isActive) return false;
+      if (department && o.department !== department) return false;
+      if (!q) return true;
+      return [o.name, o.email, o.mobile, o.department, o.zone].filter(Boolean).join(" ").toLowerCase().includes(q);
+    });
+  }, [officers, search, department, tab]);
+
+  const { rows, pageCount, page: currentPage } = paginate(filtered, page, pageSize);
+
+  const handleSaved = (officer, isEdit) => {
+    if (!officer) {
+      load();
+      return;
+    }
+    setOfficers((prev) =>
+      isEdit ? prev.map((o) => (o._id === officer._id ? { ...o, ...officer } : o)) : [officer, ...prev]
     );
-    const matchDept = !deptFilter || o.department === deptFilter;
-    return matchSearch && matchDept;
-  });
+  };
 
-  const perPage    = parseInt(entries);
-  const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
-  const paginated  = filtered.slice((page - 1) * perPage, page * perPage);
-
-  const totalOfficers    = officers.length;
-  const activeOfficers   = officers.filter((o) => o.isActive).length;
-  const inactiveOfficers = officers.filter((o) => !o.isActive).length;
-
-  const handleSave = (officer, isEdit) => {
-    if (isEdit) {
-      setOfficers((prev) => prev.map((o) => o._id === officer._id ? officer : o));
-    } else {
-      setOfficers((prev) => [officer, ...prev]);
+  const remove = async () => {
+    setDeleting(true);
+    try {
+      await api(`/officer/${deleteTarget._id}`, { method: "DELETE" });
+      setOfficers((prev) => prev.filter((o) => o._id !== deleteTarget._id));
+      toast.success(`${deleteTarget.name} deleted`);
+      setDeleteTarget(null);
+    } catch (err) {
+      toast.error("Couldn't delete the officer", { description: err.message });
+    } finally {
+      setDeleting(false);
     }
   };
 
-  const handleDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    try {
-      const token = sessionStorage.getItem("adminToken");
-      const res   = await fetch(
-        `${process.env.REACT_APP_API_URL}/api/admin/officer/${deleteTarget._id}`,
-        { method: "DELETE", headers: { Authorization: `Bearer ${token}` } }
-      );
-      if (res.ok) {
-        setOfficers((prev) => prev.filter((o) => o._id !== deleteTarget._id));
-        setDeleteTarget(null);
-      }
-    } catch (err) { console.error(err); }
-    finally { setDeleting(false); }
-  };
-
-  const getInitials = (name) =>
-    name?.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "?";
-
   return (
-    <AdminLayout>
-      {/* Header */}
-      <div className="ao-page-header">
-        <div>
-          <h2 className="ao-page-title">Field Officers</h2>
-          <p className="ao-page-sub">Manage officers assigned to resolve citizen complaints</p>
-        </div>
-        <div className="ao-header-actions">
-          <button className="ao-btn ao-btn--secondary" onClick={fetchOfficers}>
-            <Icon d={icons.refresh} size={13} /> Refresh
-          </button>
-          <button className="ao-btn ao-btn--primary" onClick={() => setShowAdd(true)}>
-            <Icon d={icons.plus} size={13} /> Add Officer
-          </button>
-        </div>
-      </div>
+    <div className="grid gap-6">
+      <PageHeader title="Field officers" description="Officers who resolve complaints in each department.">
+        <Button variant="outline" onClick={load} disabled={loading}>
+          <RefreshCw className={cn(loading && "animate-spin")} />
+          Refresh
+        </Button>
+        <Button onClick={() => setEditing("new")}>
+          <Plus />
+          Add officer
+        </Button>
+      </PageHeader>
 
-      {/* Stats */}
-      <div className="ao-stats">
-        <div className="ao-stat">
-          <div className="ao-stat__icon ao-stat__icon--total"><Icon d={icons.officers} size={20} /></div>
-          <div><div className="ao-stat__value">{loading ? "—" : totalOfficers}</div><div className="ao-stat__label">Total Officers</div></div>
-        </div>
-        <div className="ao-stat">
-          <div className="ao-stat__icon ao-stat__icon--active"><Icon d={icons.active} size={20} /></div>
-          <div><div className="ao-stat__value">{loading ? "—" : activeOfficers}</div><div className="ao-stat__label">Active</div></div>
-        </div>
-        <div className="ao-stat">
-          <div className="ao-stat__icon ao-stat__icon--inactive"><Icon d={icons.inactive} size={20} /></div>
-          <div><div className="ao-stat__value">{loading ? "—" : inactiveOfficers}</div><div className="ao-stat__label">Inactive</div></div>
-        </div>
-      </div>
-
-      {/* Table */}
-      <div className="ao-table-card">
-        <div className="ao-table-card__header">
-          <span className="ao-table-card__title">All Officers</span>
-          <div className="ao-controls">
-            <div className="ao-search-wrap">
-              <span className="ao-search-icon"><Icon d={icons.search} size={13} /></span>
-              <input placeholder="Search name, department, zone…" value={search} onChange={(e) => setSearch(e.target.value)} />
-            </div>
-            <SearchableSelect className="ao-filter-select" value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
-              <option value="">All Departments</option>
-              {DEPARTMENTS.map((d) => <option key={d} value={d}>{d}</option>)}
-            </SearchableSelect>
-            <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--admin-text-muted)" }}>
-              Show
-              <SearchableSelect
-                value={entries}
-                onChange={(e) => { setEntries(e.target.value); setPage(1); }}
-                style={{ padding: "4px 6px", border: "1px solid var(--admin-border)", borderRadius: "var(--radius-sm)", background: "var(--admin-bg)", fontSize: 12 }}
-              >
-                {["10", "15", "25", "50"].map((n) => <option key={n}>{n}</option>)}
-              </SearchableSelect>
-              entries
-            </div>
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <Tabs value={tab} onValueChange={setTab}>
+          <TabsList>
+            {[["all", "All"], ["active", "Active"], ["inactive", "Inactive"]].map(([value, label]) => (
+              <TabsTrigger key={value} value={value}>
+                {label}
+                <span className="tabular-nums text-muted-foreground">{loading && !officers.length ? "" : formatNumber(counts[value])}</span>
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Combobox
+            aria-label="Department"
+            value={department}
+            onChange={setDepartment}
+            options={[{ value: "", label: "All departments" }, ...departmentOptions]}
+            className="sm:w-56"
+            contentClassName="w-64"
+          />
+          <div className="relative sm:w-64">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, email, zone…" aria-label="Search officers" className="pl-8" />
           </div>
         </div>
+      </div>
 
-        <div className="ao-table-wrap">
-          <table className="ao-table">
-            <thead>
-              <tr>
-                <th>Sn.</th>
-                <th>Officer</th>
-                <th>Mobile</th>
-                <th>Department</th>
-                <th>Zone / Ward</th>
-                <th>Assigned</th>
-                <th>Status</th>
-                <th>Joined</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr><td colSpan={9}><div className="ao-loading"><span className="ao-spinner" /> Loading officers…</div></td></tr>
-              ) : paginated.length === 0 ? (
-                <tr><td colSpan={9}>
-                  <div className="ao-empty">
-                    <Icon d={icons.inbox} size={32} />
-                    <span>{officers.length === 0 ? "No officers added yet" : "No officers match your search"}</span>
-                  </div>
-                </td></tr>
+      <Card className="overflow-hidden">
+        {loadError ? (
+          <EmptyState icon={Inbox} title="Couldn't load officers" description={loadError}>
+            <Button variant="outline" className="mt-2" onClick={load}>Try again</Button>
+          </EmptyState>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="pl-4">Officer</TableHead>
+                <TableHead>Department</TableHead>
+                <TableHead>Zone / ward</TableHead>
+                <TableHead>Mobile</TableHead>
+                <TableHead className="text-right">Assigned</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Joined</TableHead>
+                <TableHead className="w-12"><span className="sr-only">Actions</span></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {loading && officers.length === 0 ? (
+                Array.from({ length: 8 }, (_, i) => (
+                  <TableRow key={i} className="hover:bg-transparent">
+                    <TableCell className="pl-4"><div className="flex items-center gap-3"><Skeleton className="size-8 rounded-full" /><Skeleton className="h-4 w-36" /></div></TableCell>
+                    {Array.from({ length: 7 }, (__, j) => <TableCell key={j}><Skeleton className="h-4 w-16" /></TableCell>)}
+                  </TableRow>
+                ))
+              ) : rows.length === 0 ? (
+                <TableRow className="hover:bg-transparent">
+                  <TableCell colSpan={8} className="p-0">
+                    {officers.length === 0 ? (
+                      <EmptyState icon={ShieldCheck} title="No officers yet" description="Add officers so complaints can be assigned to them.">
+                        <Button className="mt-2" onClick={() => setEditing("new")}><Plus /> Add officer</Button>
+                      </EmptyState>
+                    ) : (
+                      <EmptyState icon={Search} title="No officers match" description="Try a different search, department or tab." />
+                    )}
+                  </TableCell>
+                </TableRow>
               ) : (
-                paginated.map((o, i) => (
-                  <tr key={o._id}>
-                    <td className="ao-td-muted">{(page - 1) * perPage + i + 1}</td>
-                    <td>
-                      <div className="ao-name-cell">
-                        <div className="ao-avatar">{getInitials(o.name)}</div>
-                        <div>
-                          <div style={{ fontWeight: 500 }}>{o.name}</div>
-                          <div className="ao-td-muted">{o.email}</div>
+                rows.map((o) => (
+                  <TableRow key={o._id} className={cn("cursor-pointer", loading && "opacity-60")} onClick={() => setViewTarget(o)}>
+                    <TableCell className="pl-4">
+                      <div className="flex items-center gap-3">
+                        <Avatar name={o.name} />
+                        <div className="grid min-w-0 leading-tight">
+                          <span className="truncate font-medium">{o.name}</span>
+                          <span className="truncate text-xs text-muted-foreground">{o.email}</span>
                         </div>
                       </div>
-                    </td>
-                    <td className="ao-td-muted">{o.mobile}</td>
-                    <td>{o.department}</td>
-                    <td className="ao-td-muted">{o.zone || "—"}</td>
-                    <td style={{ fontWeight: 600, color: "var(--admin-primary)" }}>{o.assignedCount || 0}</td>
-                    <td>
-                      <span className={`ao-badge ${o.isActive ? "ao-badge--active" : "ao-badge--inactive"}`}>
-                        {o.isActive ? "Active" : "Inactive"}
-                      </span>
-                    </td>
-                    <td className="ao-td-muted">{formatDate(o.createdAt)}</td>
-                    <td>
-                      <div className="ao-action-cell">
-                        <button className="ao-action-btn" onClick={() => setViewTarget(o)}>
-                          <Icon d={icons.eye} size={12} /> View
-                        </button>
-                        <button className="ao-action-btn" onClick={() => setEditTarget(o)}>
-                          <Icon d={icons.edit} size={12} /> Edit
-                        </button>
-                        <button className="ao-action-btn ao-action-btn--danger" onClick={() => setDeleteTarget(o)}>
-                          <Icon d={icons.trash} size={12} /> Delete
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">{o.department}</TableCell>
+                    <TableCell className="whitespace-nowrap text-muted-foreground">{o.zone || "—"}</TableCell>
+                    <TableCell className="whitespace-nowrap text-muted-foreground">{o.mobile}</TableCell>
+                    <TableCell className="text-right tabular-nums">{formatNumber(o.assignedCount || 0)}</TableCell>
+                    <TableCell><ActiveBadge active={o.isActive} /></TableCell>
+                    <TableCell className="whitespace-nowrap text-muted-foreground">{formatDate(o.createdAt)}</TableCell>
+                    <TableCell onClick={(e) => e.stopPropagation()}>
+                      <DropdownMenu modal={false}>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${o.name}`}>
+                            <Ellipsis />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-40">
+                          <DropdownMenuItem onSelect={() => setViewTarget(o)}><Eye /> View profile</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => setEditing(o)}><Pencil /> Edit</DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem destructive onSelect={() => setDeleteTarget(o)}><Trash2 /> Delete</DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
                 ))
               )}
-            </tbody>
-          </table>
-        </div>
+            </TableBody>
+          </Table>
+        )}
+      </Card>
 
-        <div className="ao-pagination">
-          <span className="ao-pagination__info">
-            {loading ? "Loading…" : filtered.length === 0 ? "No entries" :
-              `Showing ${(page - 1) * perPage + 1}–${Math.min(page * perPage, filtered.length)} of ${filtered.length}`}
-          </span>
-          <div className="ao-pagination__btns">
-            {[
-              { label: "«", action: () => setPage(1),                              disabled: page === 1 },
-              { label: "‹", action: () => setPage((p) => Math.max(1, p - 1)),     disabled: page === 1 },
-              { label: "›", action: () => setPage((p) => Math.min(totalPages, p + 1)), disabled: page === totalPages },
-              { label: "»", action: () => setPage(totalPages),                     disabled: page === totalPages },
-            ].map(({ label, action, disabled }) => (
-              <button key={label} className="ao-pagination__btn" onClick={action} disabled={disabled}>{label}</button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Modals */}
-      {(showAdd || editTarget) && (
-        <OfficerFormModal
-          officer={editTarget}
-          onClose={() => { setShowAdd(false); setEditTarget(null); }}
-          onSave={handleSave}
+      {!loadError && (
+        <TablePagination
+          page={currentPage}
+          pageCount={pageCount}
+          onPageChange={setPage}
+          pageSize={pageSize}
+          onPageSizeChange={setPageSize}
+          total={filtered.length}
         />
       )}
-      {viewTarget && <ViewOfficerModal officer={viewTarget} onClose={() => setViewTarget(null)} />}
-      {deleteTarget && (
-        <DeleteModal
-          name={deleteTarget.name}
-          onCancel={() => setDeleteTarget(null)}
-          onConfirm={handleDelete}
-          loading={deleting}
+
+      {editing && (
+        <OfficerDialog
+          key={editing === "new" ? "new" : editing._id}
+          officer={editing === "new" ? null : editing}
+          onClose={() => setEditing(null)}
+          onSaved={handleSaved}
         />
       )}
-    </AdminLayout>
+      {viewTarget && <OfficerSheet key={viewTarget._id} officer={viewTarget} onClose={() => setViewTarget(null)} />}
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(o) => !o && setDeleteTarget(null)}
+        title={`Delete ${deleteTarget?.name}?`}
+        description="The officer will be removed and unassigned from all their complaints. This can't be undone."
+        confirmLabel="Delete officer"
+        loading={deleting}
+        onConfirm={remove}
+      />
+    </div>
   );
 };
 

@@ -1,0 +1,176 @@
+/*
+ * Admin panel styles: shadcn/ui theme + Tailwind.
+ *
+ * Everything here is scoped to `.admin-ui`, the class the admin routes put on <body>
+ * while they are open, so none of it reaches the citizen side. See tailwind.config.js.
+ */
+
+@tailwind base; /* preflight is off: this only declares Tailwind's --tw-* variables */
+@tailwind components;
+@tailwind utilities;
+
+/* ── Theme ─────────────────────────────────────────────────────────────────── */
+
+.admin-ui {
+  --background: 210 40% 98%;
+  --foreground: 222.2 47.4% 11.2%;
+  --card: 0 0% 100%;
+  --card-foreground: 222.2 47.4% 11.2%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 222.2 47.4% 11.2%;
+  --primary: 221.2 83.2% 53.3%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 210 40% 96.1%;
+  --secondary-foreground: 222.2 47.4% 11.2%;
+  --muted: 210 40% 96.1%;
+  --muted-foreground: 215.4 16.3% 46.9%;
+  --accent: 214 100% 96.5%;
+  --accent-foreground: 221.2 83.2% 40%;
+  --destructive: 0 72.2% 50.6%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 214.3 31.8% 91.4%;
+  --input: 214.3 31.8% 87%;
+  --ring: 221.2 83.2% 53.3%;
+  --radius: 0.625rem;
+
+  /* Navy sidebar (same in both themes, slightly deeper in dark). */
+  --sidebar: 222.2 47.4% 11.2%;
+  --sidebar-foreground: 215 20% 82%;
+  --sidebar-muted: 215 16% 57%;
+  --sidebar-accent: 217.2 32.6% 18%;
+  --sidebar-accent-foreground: 0 0% 100%;
+  --sidebar-border: 217.2 32.6% 17.5%;
+
+  /* Complaint status colours. One colour per status everywhere (badges and charts).
+     Checked with the dataviz palette validator (CVD-safe in this order, both modes). */
+  --status-pending: 41.2 100% 47.5%;
+  --status-progress: 211.8 75.1% 51.2%;
+  --status-resolved: 168.3 100% 36.1%;
+  --status-closed: 252 72.1% 59.2%;
+
+  /* Charts: complaint volume / "filed" is blue, "resolved" reuses the Resolved colour. */
+  --chart-1: 211.8 75.1% 51.2%;
+  --chart-2: 168.3 100% 36.1%;
+  --chart-3: 41.2 100% 47.5%;
+  --chart-4: 252 72.1% 59.2%;
+  --chart-5: 0 72.2% 50.6%;
+  --chart-grid: 214.3 31.8% 91.4%;
+
+  color-scheme: light;
+}
+
+.admin-ui.dark {
+  --background: 222.2 47.4% 5.5%;
+  --foreground: 210 40% 98%;
+  --card: 222.2 47.4% 8.5%;
+  --card-foreground: 210 40% 98%;
+  --popover: 222.2 47.4% 10%;
+  --popover-foreground: 210 40% 98%;
+  --primary: 217.2 91.2% 59.8%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 217.2 32.6% 17.5%;
+  --secondary-foreground: 210 40% 98%;
+  --muted: 217.2 32.6% 15%;
+  --muted-foreground: 215 20.2% 65.1%;
+  --accent: 217.2 50% 20%;
+  --accent-foreground: 210 40% 98%;
+  --destructive: 0 72% 56%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 217.2 32.6% 17.5%;
+  --input: 217.2 32.6% 22%;
+  --ring: 217.2 91.2% 59.8%;
+
+  --sidebar: 222.2 47.4% 4%;
+  --sidebar-foreground: 215 20% 80%;
+  --sidebar-muted: 215 16% 52%;
+  --sidebar-accent: 217.2 32.6% 14%;
+  --sidebar-accent-foreground: 0 0% 100%;
+  --sidebar-border: 217.2 32.6% 13%;
+
+  --status-pending: 40.1 95.3% 42.2%;
+  --status-progress: 211.3 83.8% 56.5%;
+  --status-resolved: 168.6 100% 32.9%;
+  --status-closed: 249.8 76.5% 73.3%;
+
+  --chart-1: 211.3 83.8% 56.5%;
+  --chart-2: 168.6 100% 32.9%;
+  --chart-3: 40.1 95.3% 42.2%;
+  --chart-4: 249.8 76.5% 73.3%;
+  --chart-5: 0 72% 56%;
+  --chart-grid: 217.2 32.6% 17.5%;
+
+  color-scheme: dark;
+}
+
+/* ── Reset (Tailwind preflight, scoped to the admin panel) ─────────────────── */
+
+.admin-ui,
+.admin-ui *,
+.admin-ui ::before,
+.admin-ui ::after {
+  box-sizing: border-box;
+  border-width: 0;
+  border-style: solid;
+  border-color: hsl(var(--border));
+}
+
+.admin-ui {
+  margin: 0;
+  line-height: 1.5;
+  font-family: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  font-feature-settings: "cv11", "ss01";
+  background-color: hsl(var(--background));
+  color: hsl(var(--foreground));
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-text-size-adjust: 100%;
+  tab-size: 4;
+}
+
+.admin-ui hr { height: 0; color: inherit; border-top-width: 1px; }
+.admin-ui :is(h1, h2, h3, h4, h5, h6) { font-size: inherit; font-weight: inherit; }
+.admin-ui a { color: inherit; text-decoration: inherit; }
+.admin-ui :is(b, strong) { font-weight: bolder; }
+.admin-ui :is(code, kbd, samp, pre) {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1em;
+}
+.admin-ui small { font-size: 80%; }
+.admin-ui table { text-indent: 0; border-color: inherit; border-collapse: collapse; }
+.admin-ui :is(button, input, optgroup, select, textarea) {
+  font-family: inherit;
+  font-feature-settings: inherit;
+  font-size: 100%;
+  font-weight: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  margin: 0;
+  padding: 0;
+}
+.admin-ui :is(button, select) { text-transform: none; }
+.admin-ui :is(button, input:where([type="button"], [type="reset"], [type="submit"])) {
+  -webkit-appearance: button;
+  background-color: transparent;
+  background-image: none;
+}
+.admin-ui button { cursor: pointer; }
+.admin-ui :disabled { cursor: default; }
+.admin-ui :is(blockquote, dl, dd, h1, h2, h3, h4, h5, h6, hr, figure, p, pre) { margin: 0; }
+.admin-ui fieldset { margin: 0; padding: 0; }
+.admin-ui :is(ol, ul, menu) { list-style: none; margin: 0; padding: 0; }
+.admin-ui textarea { resize: vertical; }
+.admin-ui :is(input, textarea)::placeholder { opacity: 1; color: hsl(var(--muted-foreground)); }
+.admin-ui :is(img, svg, video, canvas, audio, iframe, embed, object) { display: block; vertical-align: middle; }
+.admin-ui :is(img, video) { max-width: 100%; height: auto; }
+.admin-ui ::-webkit-inner-spin-button,
+.admin-ui ::-webkit-outer-spin-button { height: auto; }
+.admin-ui [type="search"] { -webkit-appearance: textfield; outline-offset: -2px; }
+.admin-ui [hidden]:where(:not([hidden="until-found"])) { display: none; }
+
+/* Native date inputs follow the theme (calendar icon colour in dark mode). */
+.admin-ui input[type="date"]::-webkit-calendar-picker-indicator { cursor: pointer; opacity: 0.6; }
+.admin-ui.dark input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(1); }
+
+/* Recharts: no focus outline box around the whole chart when clicked. */
+.admin-ui .recharts-wrapper :focus { outline: none; }

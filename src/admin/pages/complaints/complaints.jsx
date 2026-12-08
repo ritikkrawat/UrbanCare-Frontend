@@ -1,615 +1,589 @@
-import { useState, useEffect, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
-import AdminLayout from "../../layouts/layout.jsx";
-import "./complaints.css";
-import SearchableSelect from "../../../shared/components/searchableSelect.jsx";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
+import { Download, Ellipsis, Eye, Image as ImageIcon, Inbox, RefreshCw, Search, Trash2, Video, X } from "lucide-react";
+import { api } from "../../lib/api";
+import { useShell } from "../../lib/shell";
+import { cn } from "../../lib/utils";
+import { downloadCsv, formatDate, formatDateTime, plural, PRIORITIES, STATUSES } from "../../lib/format";
+import { Button } from "../../components/ui/button";
+import { Card } from "../../components/ui/card";
+import { Combobox } from "../../components/ui/combobox";
+import { Field, Input, Textarea } from "../../components/ui/form-controls";
+import { Skeleton, Separator } from "../../components/ui/misc";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "../../components/ui/dialog";
+import {
+  Checkbox, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "../../components/ui/menu";
+import { ConfirmDialog, EmptyState, PageHeader, paginate, PriorityLabel, Spinner, StatusBadge, TablePagination } from "../../components/shared";
+import { MediaGallery } from "../../components/media-gallery";
 
-const Icon = ({ d, size = 15 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
-    stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-    <path d={d} />
-  </svg>
-);
+const statusOptions = STATUSES.map((s) => ({ value: s, label: s }));
+const officerLabel = (o) => `${o.name} — ${o.department}${o.isActive === false ? " (inactive)" : ""}`;
 
-const icons = {
-  eye:     "M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
-  edit:    "M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7 M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z",
-  trash:   "M3 6h18 M19 6l-1 14H6L5 6 M10 11v6 M14 11v6 M9 6V4h6v2",
-  export:  "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M17 8l-5-5-5 5 M12 3v12",
-  refresh: "M23 4v6h-6 M1 20v-6h6 M3.51 9a9 9 0 0 1 14.85-3.36L23 10 M1 14l4.64 4.36A9 9 0 0 0 20.49 15",
-  close:   "M18 6L6 18M6 6l12 12",
-  note:    "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M16 13H8 M16 17H8 M10 9H8",
-  user:    "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z",
-  map:     "M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z M12 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
-  image:   "M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z M8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z M21 15l-5-5L5 21",
-  inbox:   "M22 12h-6l-2 3H10l-2-3H2 M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z",
-  filter:  "M22 3H2l8 9.46V19l4 2v-8.54L22 3z",
-  check:   "M20 6L9 17l-5-5",
-};
+// ── Media count cell ─────────────────────────────────────────────────────────
+function MediaCount({ images = [], videos = [] }) {
+  const photos = images?.length || 0;
+  const clips = videos?.length || 0;
+  if (!photos && !clips) return <span className="text-muted-foreground">—</span>;
+  return (
+    <span className="inline-flex items-center gap-3 text-muted-foreground">
+      {photos > 0 && (
+        <span className="inline-flex items-center gap-1" title={plural(photos, "photo")}>
+          <ImageIcon className="size-3.5" />
+          <span className="tabular-nums text-foreground">{photos}</span>
+        </span>
+      )}
+      {clips > 0 && (
+        <span className="inline-flex items-center gap-1" title={plural(clips, "video")}>
+          <Video className="size-3.5" />
+          <span className="tabular-nums text-foreground">{clips}</span>
+        </span>
+      )}
+    </span>
+  );
+}
 
-const statusBadge = (s) => ({ "Pending": "ac-badge--pending", "In Progress": "ac-badge--progress", "Resolved": "ac-badge--resolved", "Closed": "ac-badge--closed" }[s] || "ac-badge--pending");
-const priorityBadge = (p) => ({ Low: "ac-badge--low", Medium: "ac-badge--medium", High: "ac-badge--high" }[p] || "");
-const formatDate = (iso) => iso ? new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
+// ── Detail row ───────────────────────────────────────────────────────────────
+function Detail({ label, children, full }) {
+  return (
+    <div className={cn("grid gap-1", full && "sm:col-span-2")}>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="text-sm">{children || "—"}</dd>
+    </div>
+  );
+}
 
-// ── View Complaint Modal ──────────────────────────────────────────────────────
-const ViewModal = ({ complaint: c, onClose, onStatusUpdate, officers }) => {
-  const [status,  setStatus ] = useState(c.status);
-  const [note,    setNote   ] = useState("");
-  const [notes,   setNotes  ] = useState(c.adminNotes || []);
+function Section({ title, aside, children }) {
+  return (
+    <section className="grid gap-3">
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 className="text-sm font-semibold">{title}</h3>
+        {aside && <span className="text-xs text-muted-foreground">{aside}</span>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+// ── Complaint side panel ─────────────────────────────────────────────────────
+function ComplaintSheet({ complaint: c, officers, onClose, onSaved }) {
+  const [status, setStatus] = useState(c.status);
   const [officer, setOfficer] = useState(c.assignedOfficer?._id || "");
-  const [saving,  setSaving ] = useState(false);
+  const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
 
-  if (!c) return null;
+  const officerOptions = officers
+    .filter((o) => o.isActive !== false || o._id === officer)
+    .map((o) => ({ value: o._id, label: officerLabel(o) }));
 
-  const handleSave = async () => {
+  const dirty = status !== c.status || officer !== (c.assignedOfficer?._id || "") || note.trim() !== "";
+  const notes = [...(c.adminNotes || [])].reverse();
+  const mediaCount = (c.images?.length || 0) + (c.videos?.length || 0);
+  const user = c.userId;
+
+  const save = async () => {
     setSaving(true);
     try {
-      const token = sessionStorage.getItem("adminToken");
-      const res = await fetch(`${process.env.REACT_APP_API_URL}/api/admin/complaint/${c._id}/status`, {
-        method:  "PATCH",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body:    JSON.stringify({ status, assignedOfficer: officer || undefined, note: note.trim() || undefined }),
+      await api(`/complaint/${c._id}/status`, {
+        method: "PATCH",
+        body: { status, assignedOfficer: officer || undefined, note: note.trim() || undefined },
       });
-      const data = await res.json();
-      if (res.ok) {
-        if (note.trim()) setNotes((prev) => [...prev, { text: note, createdAt: new Date().toISOString() }]);
-        setNote("");
-        onStatusUpdate(c._id, status, officer);
-      } else {
-        console.error(data.message);
-      }
+      const now = new Date().toISOString();
+      onSaved({
+        ...c,
+        status,
+        assignedOfficer: officers.find((o) => o._id === officer) || c.assignedOfficer,
+        adminNotes: note.trim() ? [...(c.adminNotes || []), { text: note.trim(), createdAt: now }] : c.adminNotes,
+        resolvedAt: status === "Resolved" && !c.resolvedAt ? now : c.resolvedAt,
+        updatedAt: now,
+      });
+      setNote("");
+      toast.success(`${c.registrationNumber} updated`);
     } catch (err) {
-      console.error(err);
+      toast.error("Couldn't save the changes", { description: err.message });
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <div className="ac-modal-overlay" onClick={onClose}>
-      <div className="ac-modal ac-modal--lg" onClick={(e) => e.stopPropagation()}>
-        <div className="ac-modal__head">
-          <span className="ac-modal__title">
-            Complaint — {c.registrationNumber}
-          </span>
-          <button className="ac-modal__close" onClick={onClose}><Icon d={icons.close} size={16} /></button>
-        </div>
-        <div className="ac-modal__body">
+    <Sheet open onOpenChange={(o) => !o && onClose()}>
+      <SheetContent className="sm:max-w-2xl">
+        <SheetHeader>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <SheetTitle className="font-mono text-base">{c.registrationNumber}</SheetTitle>
+            <StatusBadge status={c.status} />
+            <PriorityLabel priority={c.priority} />
+          </div>
+          <SheetDescription>
+            {c.category}
+            {c.subCategory && ` · ${c.subCategory}`} · Filed {formatDateTime(c.createdAt)}
+          </SheetDescription>
+        </SheetHeader>
 
-          {/* Details grid */}
-          <div className="ac-detail-grid">
-            <div className="ac-detail-item">
-              <div className="ac-detail-label">Category</div>
-              <div className="ac-detail-value">{c.category}</div>
-            </div>
-            <div className="ac-detail-item">
-              <div className="ac-detail-label">Sub Category</div>
-              <div className="ac-detail-value">{c.subCategory}</div>
-            </div>
-            <div className="ac-detail-item">
-              <div className="ac-detail-label">Priority</div>
-              <div className="ac-detail-value">
-                <span className={`ac-badge ${priorityBadge(c.priority)}`}>{c.priority}</span>
-              </div>
-            </div>
-            <div className="ac-detail-item">
-              <div className="ac-detail-label">Date Submitted</div>
-              <div className="ac-detail-value">{formatDate(c.createdAt)}</div>
-            </div>
-            <div className="ac-detail-item">
-              <div className="ac-detail-label">Complainant</div>
-              <div className="ac-detail-value">{c.userId?.name || "—"}</div>
-            </div>
-            <div className="ac-detail-item">
-              <div className="ac-detail-label">Contact</div>
-              <div className="ac-detail-value">{c.userId?.email || "—"}</div>
-            </div>
-            <div className="ac-detail-item ac-detail-item--full">
-              <div className="ac-detail-label"><Icon d={icons.map} size={10} /> &nbsp;Location</div>
-              <div className="ac-detail-value">
+        <SheetBody className="grid content-start gap-7">
+          <Section title="Photos and videos" aside={mediaCount ? plural(mediaCount, "file") : null}>
+            <MediaGallery images={c.images} videos={c.videos} />
+          </Section>
+
+          <Section title="Description">
+            <p className="whitespace-pre-wrap text-sm leading-relaxed">{c.description || "—"}</p>
+          </Section>
+
+          <Section title="Details">
+            <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+              <Detail label="Complainant">{user?.name || <span className="text-muted-foreground">Deleted user</span>}</Detail>
+              <Detail label="Email">
+                {user?.email && <a className="underline-offset-4 hover:underline" href={`mailto:${user.email}`}>{user.email}</a>}
+              </Detail>
+              <Detail label="Mobile">
+                {user?.mobile && <a className="underline-offset-4 hover:underline" href={`tel:${user.mobile}`}>{user.mobile}</a>}
+              </Detail>
+              <Detail label="Assigned officer">{c.assignedOfficer?.name}</Detail>
+              <Detail label="Address" full>
                 {[c.addressLine1, c.addressLine2, c.city, c.state, c.pincode].filter(Boolean).join(", ")}
-              </div>
-            </div>
-            {c.exactLocation && (
-              <div className="ac-detail-item ac-detail-item--full">
-                <div className="ac-detail-label">Exact Location / Landmark</div>
-                <div className="ac-detail-value">{c.exactLocation}</div>
-              </div>
-            )}
-            <div className="ac-detail-item ac-detail-item--full">
-              <div className="ac-detail-label">Description</div>
-              <div className="ac-detail-value" style={{ whiteSpace: "pre-wrap" }}>{c.description}</div>
-            </div>
-          </div>
+              </Detail>
+              {c.exactLocation && <Detail label="Landmark / exact location" full>{c.exactLocation}</Detail>}
+              <Detail label="Last updated">{formatDateTime(c.updatedAt)}</Detail>
+              {c.resolvedAt && <Detail label="Resolved">{formatDateTime(c.resolvedAt)}</Detail>}
+            </dl>
+          </Section>
 
-          {/* Images */}
-          {c.images?.length > 0 && (
-            <div style={{ marginBottom: 14 }}>
-              <div className="ac-detail-label" style={{ marginBottom: 6 }}>
-                <Icon d={icons.image} size={10} /> &nbsp;Attached Images
-              </div>
-              <div className="ac-media-row">
-                {c.images.map((img, i) => (
-                  <img
-                    key={i} src={img} alt={`img-${i}`}
-                    className="ac-img-thumb"
-                    onClick={() => window.open(img, "_blank")}
-                    onError={(e) => { e.target.style.display = "none"; }}
-                  />
-                ))}
-              </div>
+          <Separator />
+
+          <Section title="Update">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Status" htmlFor="cs-status">
+                <Combobox id="cs-status" value={status} onChange={setStatus} options={statusOptions} searchPlaceholder="Search status…" />
+              </Field>
+              <Field label="Assigned officer" htmlFor="cs-officer">
+                <Combobox
+                  id="cs-officer"
+                  value={officer}
+                  onChange={setOfficer}
+                  options={officerOptions}
+                  placeholder="Choose an officer"
+                  searchPlaceholder="Search officers…"
+                  emptyText="No officers found."
+                />
+              </Field>
             </div>
-          )}
+            <Field label="Internal note" htmlFor="cs-note" hint="Only admins see notes. The citizen does not.">
+              <Textarea id="cs-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add a note about this complaint…" />
+            </Field>
+          </Section>
 
-          <hr style={{ border: "none", borderTop: "1px solid var(--admin-border-light)", margin: "14px 0" }} />
-
-          {/* Status + Assign */}
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 14 }}>
-            <div className="ac-modal-row" style={{ margin: 0 }}>
-              <label className="ac-modal-label">Update Status</label>
-              <SearchableSelect className="ac-modal-select" value={status} onChange={(e) => setStatus(e.target.value)}>
-                {["Pending", "In Progress", "Resolved", "Closed"].map((s) => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </SearchableSelect>
-            </div>
-            <div className="ac-modal-row" style={{ margin: 0 }}>
-              <label className="ac-modal-label">Assign Officer</label>
-              <SearchableSelect className="ac-modal-select" value={officer} onChange={(e) => setOfficer(e.target.value)}>
-                <option value="">— Unassigned —</option>
-                {officers.map((o) => (
-                  <option key={o._id} value={o._id}>{o.name} ({o.department})</option>
-                ))}
-              </SearchableSelect>
-            </div>
-          </div>
-
-          {/* Internal note */}
-          <div className="ac-modal-row">
-            <label className="ac-modal-label">Add Internal Note (not visible to user)</label>
-            <textarea
-              className="ac-modal-textarea"
-              placeholder="Enter internal remark or note…"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              rows={3}
-            />
-          </div>
-
-          {/* Existing notes */}
-          {notes.length > 0 && (
-            <div>
-              <div className="ac-detail-label" style={{ marginBottom: 6 }}>Previous Notes</div>
-              <div className="ac-notes-list">
+          <Section title="Notes" aside={notes.length ? plural(notes.length, "note") : null}>
+            {notes.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No notes yet.</p>
+            ) : (
+              <ol className="grid gap-3">
                 {notes.map((n, i) => (
-                  <div key={i} className="ac-note-item">
-                    {n.text}
-                    <div className="ac-note-meta">{formatDate(n.createdAt)}</div>
-                  </div>
+                  <li key={n._id || i} className="rounded-md border bg-muted/40 px-3 py-2.5">
+                    <p className="whitespace-pre-wrap text-sm">{n.text}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{formatDateTime(n.createdAt)}</p>
+                  </li>
                 ))}
-              </div>
-            </div>
-          )}
-        </div>
+              </ol>
+            )}
+          </Section>
+        </SheetBody>
 
-        <div className="ac-modal__footer">
-          <button className="ac-btn ac-btn--secondary" onClick={onClose}>Cancel</button>
-          <button className="ac-btn ac-btn--primary" onClick={handleSave} disabled={saving}>
-            {saving ? "Saving…" : <><Icon d={icons.check} size={13} /> Save Changes</>}
-          </button>
-        </div>
-      </div>
-    </div>
+        <SheetFooter>
+          <Button variant="outline" onClick={onClose}>Close</Button>
+          <Button onClick={save} disabled={!dirty || saving}>
+            {saving && <Spinner />}
+            Save changes
+          </Button>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
   );
-};
+}
 
-// ── Delete Modal ──────────────────────────────────────────────────────────────
-const DeleteModal = ({ regNo, onCancel, onConfirm, loading }) => (
-  <div className="ac-modal-overlay" onClick={onCancel}>
-    <div className="ac-modal ac-modal--sm" onClick={(e) => e.stopPropagation()}>
-      <div className="ac-modal__head">
-        <span className="ac-modal__title">Delete Complaint</span>
-        <button className="ac-modal__close" onClick={onCancel}><Icon d={icons.close} size={16} /></button>
-      </div>
-      <div className="ac-modal__body">
-        <p style={{ fontSize: 13, color: "var(--admin-text-secondary)", lineHeight: 1.6 }}>
-          Are you sure you want to permanently delete complaint&nbsp;
-          <strong style={{ color: "var(--admin-text-primary)" }}>{regNo}</strong>?
-          This action cannot be undone.
-        </p>
-      </div>
-      <div className="ac-modal__footer">
-        <button className="ac-btn ac-btn--secondary" onClick={onCancel} disabled={loading}>Cancel</button>
-        <button className="ac-btn ac-btn--danger" onClick={onConfirm} disabled={loading}>
-          {loading ? "Deleting…" : <><Icon d={icons.trash} size={13} /> Delete</>}
-        </button>
-      </div>
-    </div>
-  </div>
-);
-
-// ── Complaints Page ───────────────────────────────────────────────────────────
+// ── Page ─────────────────────────────────────────────────────────────────────
 const Complaints = () => {
-  const navigate = useNavigate();
+  const { refreshCounts } = useShell();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const openId = searchParams.get("id");
+
   const [complaints, setComplaints] = useState([]);
-  const [officers,   setOfficers  ] = useState([]);
-  const [loading,    setLoading   ] = useState(true);
-  const [selected,   setSelected  ] = useState([]);
+  const [officers, setOfficers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
-  // Filters
-  const [search,    setSearch   ] = useState("");
-  const [status,    setStatus   ] = useState("");
-  const [priority,  setPriority ] = useState("");
-  const [category,  setCategory ] = useState("");
-  const [dateFrom,  setDateFrom ] = useState("");
-  const [dateTo,    setDateTo   ] = useState("");
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState(() => (STATUSES.includes(searchParams.get("status")) ? searchParams.get("status") : ""));
+  const [priority, setPriority] = useState("");
+  const [category, setCategory] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
 
-  // Pagination
-  const [page,    setPage   ] = useState(1);
-  const [entries, setEntries] = useState("15");
-
-  // Modals
-  const [viewTarget,   setViewTarget  ] = useState(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
+  const [selected, setSelected] = useState([]);
+  const [bulkStatus, setBulkStatus] = useState("");
+  const [bulkSaving, setBulkSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
-  const [deleting,     setDeleting    ] = useState(false);
-  const [bulkStatus,   setBulkStatus  ] = useState("");
+  const [deleting, setDeleting] = useState(false);
 
-  const fetchAll = useCallback(async () => {
+  const load = useCallback(async () => {
     setLoading(true);
+    setLoadError("");
     try {
-      const token   = sessionStorage.getItem("adminToken");
-      const headers = { Authorization: `Bearer ${token}` };
-      const base    = process.env.REACT_APP_API_URL;
-
-      const [cRes, oRes] = await Promise.all([
-        fetch(`${base}/api/admin/complaints`, { headers }),
-        fetch(`${base}/api/admin/officers`,   { headers }),
-      ]);
-      if (cRes.status === 401) { navigate("/admin/login"); return; }
-
-      const [cData, oData] = await Promise.all([cRes.json(), oRes.json()]);
-      setComplaints(cData.complaints || []);
-      setOfficers(oData.officers || []);
+      const [c, o] = await Promise.all([api("/complaints"), api("/officers")]);
+      setComplaints(c.complaints || []);
+      setOfficers(o.officers || []);
     } catch (err) {
-      console.error(err);
+      setLoadError(err.message);
     } finally {
       setLoading(false);
     }
-  }, [navigate]);
+  }, []);
 
-  useEffect(() => { fetchAll(); }, [fetchAll]);
-  useEffect(() => { setPage(1); }, [search, status, priority, category, dateFrom, dateTo]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
-  // Filter
-  const filtered = complaints.filter((c) => {
-    const q = search.toLowerCase();
-    const matchSearch = !search || (
-      (c.registrationNumber || "").toLowerCase().includes(q) ||
-      (c.category           || "").toLowerCase().includes(q) ||
-      (c.subCategory        || "").toLowerCase().includes(q) ||
-      (c.description        || "").toLowerCase().includes(q) ||
-      (c.userId?.name       || "").toLowerCase().includes(q) ||
-      (c.city               || "").toLowerCase().includes(q)
-    );
-    const matchStatus   = !status   || c.status   === status;
-    const matchPriority = !priority || c.priority === priority;
-    const matchCategory = !category || c.category === category;
-    const matchFrom = !dateFrom || new Date(c.createdAt) >= new Date(dateFrom);
-    const matchTo   = !dateTo   || new Date(c.createdAt) <= new Date(dateTo + "T23:59:59");
-    return matchSearch && matchStatus && matchPriority && matchCategory && matchFrom && matchTo;
-  });
+  useEffect(() => {
+    setPage(1);
+  }, [search, status, priority, category, dateFrom, dateTo, pageSize]);
 
-  const perPage    = parseInt(entries);
-  const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
-  const paginated  = filtered.slice((page - 1) * perPage, page * perPage);
+  const openComplaint = openId ? complaints.find((c) => c._id === openId) : null;
 
-  const categories = [...new Set(complaints.map((c) => c.category).filter(Boolean))];
+  useEffect(() => {
+    if (!loading && openId && !openComplaint && !loadError) {
+      toast.error("That complaint no longer exists.");
+      setSearchParams({}, { replace: true });
+    }
+  }, [loading, openId, openComplaint, loadError, setSearchParams]);
 
-  // Select all on page
-  const allPageSelected = paginated.length > 0 && paginated.every((c) => selected.includes(c._id));
-  const toggleSelectAll = () =>
-    allPageSelected
-      ? setSelected((prev) => prev.filter((id) => !paginated.find((c) => c._id === id)))
-      : setSelected((prev) => [...new Set([...prev, ...paginated.map((c) => c._id)])]);
+  const setOpen = (id) => setSearchParams(id ? { id } : {}, { replace: true });
 
-  // Bulk status update
-  const handleBulkStatus = async () => {
-    if (!bulkStatus || selected.length === 0) return;
-    try {
-      const token = sessionStorage.getItem("adminToken");
-      await fetch(`${process.env.REACT_APP_API_URL}/api/admin/complaints/bulk-status`, {
-        method:  "PATCH",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body:    JSON.stringify({ ids: selected, status: bulkStatus }),
-      });
-      setComplaints((prev) =>
-        prev.map((c) => selected.includes(c._id) ? { ...c, status: bulkStatus } : c)
-      );
-      setSelected([]);
-      setBulkStatus("");
-    } catch (err) { console.error(err); }
+  const categories = useMemo(
+    () => [...new Set(complaints.map((c) => c.category).filter(Boolean))].sort(),
+    [complaints]
+  );
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const from = dateFrom ? new Date(dateFrom) : null;
+    const to = dateTo ? new Date(`${dateTo}T23:59:59`) : null;
+    return complaints.filter((c) => {
+      if (q) {
+        const haystack = [c.registrationNumber, c.category, c.subCategory, c.description, c.userId?.name, c.userId?.email, c.city, c.pincode]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      if (status && c.status !== status) return false;
+      if (priority && c.priority !== priority) return false;
+      if (category && c.category !== category) return false;
+      const created = new Date(c.createdAt);
+      if (from && created < from) return false;
+      if (to && created > to) return false;
+      return true;
+    });
+  }, [complaints, search, status, priority, category, dateFrom, dateTo]);
+
+  const { rows, pageCount, page: currentPage } = paginate(filtered, page, pageSize);
+  const filtersActive = search || status || priority || category || dateFrom || dateTo;
+
+  const resetFilters = () => {
+    setSearch("");
+    setStatus("");
+    setPriority("");
+    setCategory("");
+    setDateFrom("");
+    setDateTo("");
   };
 
-  // Delete
+  // Selection
+  const pageIds = rows.map((c) => c._id);
+  const selectedOnPage = pageIds.filter((id) => selected.includes(id)).length;
+  const headerChecked = selectedOnPage === 0 ? false : selectedOnPage === pageIds.length ? true : "indeterminate";
+  const toggleAll = () =>
+    setSelected((prev) =>
+      headerChecked === true ? prev.filter((id) => !pageIds.includes(id)) : [...new Set([...prev, ...pageIds])]
+    );
+  const toggleOne = (id) => setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
+  const applyBulkStatus = async () => {
+    if (!bulkStatus || selected.length === 0) return;
+    setBulkSaving(true);
+    try {
+      await api("/complaints/bulk-status", { method: "PATCH", body: { ids: selected, status: bulkStatus } });
+      setComplaints((prev) => prev.map((c) => (selected.includes(c._id) ? { ...c, status: bulkStatus } : c)));
+      toast.success(`${plural(selected.length, "complaint")} set to ${bulkStatus}`);
+      setSelected([]);
+      setBulkStatus("");
+      refreshCounts();
+    } catch (err) {
+      toast.error("Couldn't update the selected complaints", { description: err.message });
+    } finally {
+      setBulkSaving(false);
+    }
+  };
+
   const handleDelete = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
     try {
-      const token = sessionStorage.getItem("adminToken");
-      const res = await fetch(`${process.env.REACT_APP_API_URL}/api/admin/complaint/${deleteTarget.id}`, {
-        method: "DELETE", headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.ok) {
-        setComplaints((prev) => prev.filter((c) => c._id !== deleteTarget.id));
-        setDeleteTarget(null);
-      }
-    } catch (err) { console.error(err); }
-    finally { setDeleting(false); }
+      await api(`/complaint/${deleteTarget._id}`, { method: "DELETE" });
+      setComplaints((prev) => prev.filter((c) => c._id !== deleteTarget._id));
+      setSelected((prev) => prev.filter((id) => id !== deleteTarget._id));
+      if (openId === deleteTarget._id) setOpen(null);
+      toast.success(`${deleteTarget.registrationNumber} deleted`);
+      setDeleteTarget(null);
+      refreshCounts();
+    } catch (err) {
+      toast.error("Couldn't delete the complaint", { description: err.message });
+    } finally {
+      setDeleting(false);
+    }
   };
 
-  // Status update from view modal
-  const handleStatusUpdate = (id, status, officer) => {
-    setComplaints((prev) =>
-      prev.map((c) => c._id === id ? { ...c, status, assignedOfficer: officers.find((o) => o._id === officer) } : c)
+  const handleSaved = (updated) => {
+    setComplaints((prev) => prev.map((c) => (c._id === updated._id ? updated : c)));
+    refreshCounts();
+  };
+
+  const exportCsv = () => {
+    downloadCsv(
+      `complaints-${new Date().toISOString().slice(0, 10)}.csv`,
+      ["Reg. no.", "Category", "Sub category", "Priority", "Status", "Complainant", "Email", "City", "State", "Pincode",
+        "Assigned officer", "Filed", "Description", "Photo links", "Video links"],
+      filtered.map((c) => [
+        c.registrationNumber, c.category, c.subCategory, c.priority, c.status, c.userId?.name, c.userId?.email,
+        c.city, c.state, c.pincode, c.assignedOfficer?.name, formatDate(c.createdAt), c.description,
+        (c.images || []).join(" "), (c.videos || []).join(" "),
+      ])
     );
   };
 
-  // Export CSV
-  const handleExport = () => {
-    const headers = ["Reg No", "Category", "Sub Category", "Priority", "Status", "City", "Date", "Description"];
-    const rows    = filtered.map((c) => [
-      c.registrationNumber, c.category, c.subCategory, c.priority,
-      c.status, c.city, formatDate(c.createdAt),
-      `"${(c.description || "").replace(/"/g, '""')}"`,
-    ]);
-    const csv = [headers, ...rows].map((r) => r.join(",")).join("\n");
-    const a = document.createElement("a");
-    a.href = "data:text/csv;charset=utf-8," + encodeURIComponent(csv);
-    a.download = `complaints-${new Date().toISOString().slice(0,10)}.csv`;
-    a.click();
-  };
-
-  const resetFilters = () => {
-    setSearch(""); setStatus(""); setPriority("");
-    setCategory(""); setDateFrom(""); setDateTo("");
-  };
-
   return (
-    <AdminLayout>
-      {/* Header */}
-      <div className="ac-page-header">
-        <div>
-          <h2 className="ac-page-title">Complaint Management</h2>
-          <p className="ac-page-sub">Review, assign and update status of all submitted grievances</p>
-        </div>
-        <button className="ac-export-btn" onClick={handleExport}>
-          <Icon d={icons.export} size={14} /> Export CSV
-        </button>
-      </div>
+    <div className="grid gap-6">
+      <PageHeader title="Complaints" description="Review complaints, assign officers and update their status.">
+        <Button variant="outline" onClick={load} disabled={loading}>
+          <RefreshCw className={cn(loading && "animate-spin")} />
+          Refresh
+        </Button>
+        <Button variant="outline" onClick={exportCsv} disabled={loading || filtered.length === 0}>
+          <Download />
+          Export CSV
+        </Button>
+      </PageHeader>
 
       {/* Filters */}
-      <div className="ac-filters">
-        <div className="ac-filter-group">
-          <span className="ac-filter-label">Search</span>
-          <input
-            className="ac-filter-input"
-            placeholder="Reg no, category, city, user…"
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative w-full sm:w-64">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search reg. no., citizen, city…"
+            aria-label="Search complaints"
+            className="pl-8"
           />
         </div>
-        <div className="ac-filter-group">
-          <span className="ac-filter-label">Status</span>
-          <SearchableSelect className="ac-filter-select" value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value="">All Status</option>
-            {["Pending", "In Progress", "Resolved", "Closed"].map((s) => (
-              <option key={s} value={s}>{s}</option>
-            ))}
-          </SearchableSelect>
+        <Combobox
+          aria-label="Status"
+          value={status}
+          onChange={setStatus}
+          options={[{ value: "", label: "All statuses" }, ...statusOptions]}
+          className="w-[9.5rem]"
+        />
+        <Combobox
+          aria-label="Priority"
+          value={priority}
+          onChange={setPriority}
+          options={[{ value: "", label: "All priorities" }, ...PRIORITIES.map((p) => ({ value: p, label: p }))]}
+          className="w-[9.5rem]"
+        />
+        <Combobox
+          aria-label="Category"
+          value={category}
+          onChange={setCategory}
+          options={[{ value: "", label: "All categories" }, ...categories.map((c) => ({ value: c, label: c }))]}
+          className="w-[12rem]"
+          contentClassName="w-64"
+        />
+        <div className="flex items-center gap-1.5">
+          <Input type="date" aria-label="Filed from" value={dateFrom} max={dateTo || undefined} onChange={(e) => setDateFrom(e.target.value)} className="w-[9.5rem]" />
+          <span className="text-sm text-muted-foreground">to</span>
+          <Input type="date" aria-label="Filed until" value={dateTo} min={dateFrom || undefined} onChange={(e) => setDateTo(e.target.value)} className="w-[9.5rem]" />
         </div>
-        <div className="ac-filter-group">
-          <span className="ac-filter-label">Priority</span>
-          <SearchableSelect className="ac-filter-select" value={priority} onChange={(e) => setPriority(e.target.value)}>
-            <option value="">All Priority</option>
-            {["Low", "Medium", "High"].map((p) => <option key={p} value={p}>{p}</option>)}
-          </SearchableSelect>
-        </div>
-        <div className="ac-filter-group">
-          <span className="ac-filter-label">Category</span>
-          <SearchableSelect className="ac-filter-select" value={category} onChange={(e) => setCategory(e.target.value)}>
-            <option value="">All Categories</option>
-            {categories.map((cat) => <option key={cat} value={cat}>{cat}</option>)}
-          </SearchableSelect>
-        </div>
-        <div className="ac-filter-group">
-          <span className="ac-filter-label">From Date</span>
-          <input type="date" className="ac-filter-date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
-        </div>
-        <div className="ac-filter-group">
-          <span className="ac-filter-label">To Date</span>
-          <input type="date" className="ac-filter-date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
-        </div>
-        <button className="ac-filter-reset" onClick={resetFilters}>
-          <Icon d={icons.refresh} size={12} /> Reset
-        </button>
+        {filtersActive && (
+          <Button variant="ghost" onClick={resetFilters}>
+            Reset
+            <X />
+          </Button>
+        )}
       </div>
 
-      {/* Table card */}
-      <div className="ac-table-card">
-        <div className="ac-table-card__header">
-          <div>
-            <span className="ac-table-card__title">All Complaints</span>
-            <span className="ac-table-card__count" style={{ marginLeft: 8 }}>
-              {filtered.length} result{filtered.length !== 1 ? "s" : ""}
-            </span>
-          </div>
-          <div className="ac-entries">
-            Show
-            <SearchableSelect value={entries} onChange={(e) => setEntries(e.target.value)}>
-              {["10","15","25","50","100"].map((n) => <option key={n}>{n}</option>)}
-            </SearchableSelect>
-            entries
+      {/* Bulk actions */}
+      {selected.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2">
+          <span className="text-sm font-medium">{plural(selected.length, "complaint")} selected</span>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <Combobox
+              aria-label="New status for selected complaints"
+              value={bulkStatus}
+              onChange={setBulkStatus}
+              options={statusOptions}
+              placeholder="Set status…"
+              className="h-8 w-[9.5rem]"
+            />
+            <Button size="sm" onClick={applyBulkStatus} disabled={!bulkStatus || bulkSaving}>
+              {bulkSaving && <Spinner />}
+              Apply
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setSelected([])}>
+              Clear selection
+            </Button>
           </div>
         </div>
+      )}
 
-        {/* Bulk action bar */}
-        {selected.length > 0 && (
-          <div className="ac-bulk-bar">
-            <span className="ac-bulk-bar__info">{selected.length} selected</span>
-            <SearchableSelect
-              className="ac-filter-select"
-              style={{ minWidth: 130 }}
-              value={bulkStatus}
-              onChange={(e) => setBulkStatus(e.target.value)}
-            >
-              <option value="">Bulk Status…</option>
-              {["Pending", "In Progress", "Resolved", "Closed"].map((s) => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </SearchableSelect>
-            <button className="ac-bulk-btn" onClick={handleBulkStatus} disabled={!bulkStatus}>
-              <Icon d={icons.check} size={12} /> Apply
-            </button>
-            <button className="ac-bulk-btn ac-bulk-btn--danger" onClick={() => setSelected([])}>
-              Clear
-            </button>
-          </div>
-        )}
-
-        {/* Table */}
-        <div className="ac-table-wrap">
-          <table className="ac-table">
-            <thead>
-              <tr>
-                <th>
-                  <input
-                    type="checkbox"
-                    checked={allPageSelected}
-                    onChange={toggleSelectAll}
-                  />
-                </th>
-                <th>Sn.</th>
-                <th>Reg. No.</th>
-                <th>Complainant</th>
-                <th>Category</th>
-                <th>Sub Category</th>
-                <th>Description</th>
-                <th>Priority</th>
-                <th>Status</th>
-                <th>City</th>
-                <th>Date</th>
-                <th>Assigned Officer</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={13}>
-                    <div className="ac-loading">
-                      <span className="ac-spinner" /> Loading complaints…
-                    </div>
-                  </td>
-                </tr>
-              ) : paginated.length === 0 ? (
-                <tr>
-                  <td colSpan={13}>
-                    <div className="ac-empty">
-                      <Icon d={icons.inbox} size={32} />
-                      <span>{complaints.length === 0 ? "No complaints found" : "No complaints match your filters"}</span>
-                    </div>
-                  </td>
-                </tr>
+      <Card className="overflow-hidden">
+        {loadError ? (
+          <EmptyState icon={Inbox} title="Couldn't load complaints" description={loadError}>
+            <Button variant="outline" className="mt-2" onClick={load}>Try again</Button>
+          </EmptyState>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="pl-4">
+                  <Checkbox checked={headerChecked} onCheckedChange={toggleAll} aria-label="Select all on this page" disabled={rows.length === 0} />
+                </TableHead>
+                <TableHead>Complaint</TableHead>
+                <TableHead>Complainant</TableHead>
+                <TableHead>City</TableHead>
+                <TableHead>Media</TableHead>
+                <TableHead>Priority</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Officer</TableHead>
+                <TableHead>Filed</TableHead>
+                <TableHead className="w-12"><span className="sr-only">Actions</span></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {loading && complaints.length === 0 ? (
+                Array.from({ length: 8 }, (_, i) => (
+                  <TableRow key={i} className="hover:bg-transparent">
+                    {Array.from({ length: 10 }, (__, j) => (
+                      <TableCell key={j} className={j === 0 ? "pl-4" : undefined}>
+                        <Skeleton className={cn("h-4", j === 0 ? "w-4" : j === 1 ? "w-36" : "w-20")} />
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ))
+              ) : rows.length === 0 ? (
+                <TableRow className="hover:bg-transparent">
+                  <TableCell colSpan={10} className="p-0">
+                    {complaints.length === 0 ? (
+                      <EmptyState icon={Inbox} title="No complaints yet" description="Complaints filed by citizens will show up here." />
+                    ) : (
+                      <EmptyState icon={Search} title="No complaints match these filters">
+                        <Button variant="outline" className="mt-2" onClick={resetFilters}>Reset filters</Button>
+                      </EmptyState>
+                    )}
+                  </TableCell>
+                </TableRow>
               ) : (
-                paginated.map((c, i) => (
-                  <tr key={c._id}>
-                    <td>
-                      <input
-                        type="checkbox"
-                        checked={selected.includes(c._id)}
-                        onChange={() =>
-                          setSelected((prev) =>
-                            prev.includes(c._id) ? prev.filter((id) => id !== c._id) : [...prev, c._id]
-                          )
-                        }
-                      />
-                    </td>
-                    <td className="ac-td-muted">{(page - 1) * perPage + i + 1}</td>
-                    <td><span className="ac-td-reg">{c.registrationNumber}</span></td>
-                    <td className="ac-td-name">{c.userId?.name || "—"}</td>
-                    <td>{c.category}</td>
-                    <td className="ac-td-muted">{c.subCategory}</td>
-                    <td><span className="ac-td-desc" title={c.description}>{c.description}</span></td>
-                    <td><span className={`ac-badge ${priorityBadge(c.priority)}`}>{c.priority}</span></td>
-                    <td><span className={`ac-badge ${statusBadge(c.status)}`}>{c.status}</span></td>
-                    <td className="ac-td-muted">{c.city || "—"}</td>
-                    <td className="ac-td-muted">{formatDate(c.createdAt)}</td>
-                    <td className="ac-td-muted">{c.assignedOfficer?.name || <em style={{ color: "var(--admin-text-muted)" }}>Unassigned</em>}</td>
-                    <td>
-                      <div className="ac-action-cell">
-                        <button
-                          className="ac-action-btn"
-                          title="View / Edit"
-                          onClick={() => setViewTarget(c)}
-                        >
-                          <Icon d={icons.eye} size={13} />
-                        </button>
-                        <button
-                          className="ac-action-btn ac-action-btn--danger"
-                          title="Delete"
-                          onClick={() => setDeleteTarget({ id: c._id, regNo: c.registrationNumber })}
-                        >
-                          <Icon d={icons.trash} size={13} />
-                        </button>
+                rows.map((c) => (
+                  <TableRow
+                    key={c._id}
+                    data-state={selected.includes(c._id) ? "selected" : undefined}
+                    onClick={() => setOpen(c._id)}
+                    className={cn("cursor-pointer", loading && "opacity-60")}
+                  >
+                    <TableCell className="pl-4" onClick={(e) => e.stopPropagation()}>
+                      <Checkbox checked={selected.includes(c._id)} onCheckedChange={() => toggleOne(c._id)} aria-label={`Select ${c.registrationNumber}`} />
+                    </TableCell>
+                    <TableCell className="max-w-[16rem]">
+                      <div className="font-mono text-xs font-medium">{c.registrationNumber}</div>
+                      <div className="truncate text-muted-foreground" title={`${c.category} · ${c.subCategory}`}>
+                        {c.category}
+                        {c.subCategory && ` · ${c.subCategory}`}
                       </div>
-                    </td>
-                  </tr>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">{c.userId?.name || <span className="text-muted-foreground">—</span>}</TableCell>
+                    <TableCell className="whitespace-nowrap text-muted-foreground">{c.city || "—"}</TableCell>
+                    <TableCell><MediaCount images={c.images} videos={c.videos} /></TableCell>
+                    <TableCell><PriorityLabel priority={c.priority} /></TableCell>
+                    <TableCell><StatusBadge status={c.status} /></TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {c.assignedOfficer?.name || <span className="text-muted-foreground">Unassigned</span>}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-muted-foreground">{formatDate(c.createdAt)}</TableCell>
+                    <TableCell onClick={(e) => e.stopPropagation()}>
+                      <DropdownMenu modal={false}>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${c.registrationNumber}`}>
+                            <Ellipsis />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-40">
+                          <DropdownMenuItem onSelect={() => setOpen(c._id)}>
+                            <Eye /> View details
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem destructive onSelect={() => setDeleteTarget(c)}>
+                            <Trash2 /> Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
                 ))
               )}
-            </tbody>
-          </table>
-        </div>
+            </TableBody>
+          </Table>
+        )}
+      </Card>
 
-        {/* Pagination */}
-        <div className="ac-pagination">
-          <span className="ac-pagination__info">
-            {loading ? "Loading…" : filtered.length === 0 ? "No entries" :
-              `Showing ${(page - 1) * perPage + 1}–${Math.min(page * perPage, filtered.length)} of ${filtered.length}`
-            }
-          </span>
-          <div className="ac-pagination__btns">
-            {[
-              { label: "«", action: () => setPage(1),                              disabled: page === 1         },
-              { label: "‹", action: () => setPage((p) => Math.max(1, p - 1)),     disabled: page === 1         },
-              { label: "›", action: () => setPage((p) => Math.min(totalPages, p + 1)), disabled: page === totalPages },
-              { label: "»", action: () => setPage(totalPages),                     disabled: page === totalPages },
-            ].map(({ label, action, disabled }) => (
-              <button key={label} className="ac-pagination__btn" onClick={action} disabled={disabled}>
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
+      {!loadError && (
+        <TablePagination
+          page={currentPage}
+          pageCount={pageCount}
+          onPageChange={setPage}
+          pageSize={pageSize}
+          onPageSizeChange={setPageSize}
+          total={filtered.length}
+          selectedCount={selected.length}
+        />
+      )}
 
-      {/* Modals */}
-      {viewTarget && (
-        <ViewModal
-          complaint={viewTarget}
+      {openComplaint && (
+        <ComplaintSheet
+          key={openComplaint._id}
+          complaint={openComplaint}
           officers={officers}
-          onClose={() => setViewTarget(null)}
-          onStatusUpdate={handleStatusUpdate}
+          onClose={() => setOpen(null)}
+          onSaved={handleSaved}
         />
       )}
-      {deleteTarget && (
-        <DeleteModal
-          regNo={deleteTarget.regNo}
-          onCancel={() => setDeleteTarget(null)}
-          onConfirm={handleDelete}
-          loading={deleting}
-        />
-      )}
-    </AdminLayout>
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(o) => !o && setDeleteTarget(null)}
+        title="Delete this complaint?"
+        description={
+          <>
+            Complaint <span className="font-mono font-medium text-foreground">{deleteTarget?.registrationNumber}</span> will be
+            permanently deleted, including its notes. This can't be undone.
+          </>
+        }
+        confirmLabel="Delete complaint"
+        loading={deleting}
+        onConfirm={handleDelete}
+      />
+    </div>
   );
 };
 
