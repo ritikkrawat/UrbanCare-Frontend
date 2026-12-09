@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
-import { Ellipsis, Eye, Inbox, Pencil, Plus, RefreshCw, Search, ShieldCheck, Trash2 } from "lucide-react";
+import {
+  Building2, Ellipsis, Eye, Inbox, Mail, MapPin, MessagesSquare, Pencil, Phone, Plus, RefreshCw, Search, ShieldCheck, Trash2,
+} from "lucide-react";
 import { api } from "../../lib/api";
 import { cn } from "../../lib/utils";
-import { DEPARTMENTS, formatDate, formatNumber } from "../../lib/format";
+import { DEPARTMENTS, formatDate, formatNumber, plural, timeAgo } from "../../lib/format";
 import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
 import { Combobox } from "../../components/ui/combobox";
 import { Field, Input } from "../../components/ui/form-controls";
 import { Alert, Avatar, Badge, Skeleton } from "../../components/ui/misc";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
+import { CellLine, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
   Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle,
@@ -18,9 +20,20 @@ import {
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, Tabs, TabsList, TabsTrigger,
 } from "../../components/ui/menu";
-import { ConfirmDialog, EmptyState, PageHeader, paginate, Spinner, StatusBadge, TablePagination } from "../../components/shared";
+import {
+  CategoryIcon, ConfirmDialog, EmptyState, FilterBar, FilterField, FilterSearch, FilterSelect, filterTabsListClass,
+  filterTabsTriggerClass, PageHeader, paginate, Spinner, StatusBadge, TablePagination,
+} from "../../components/shared";
 
 const departmentOptions = DEPARTMENTS.map((d) => ({ value: d, label: d }));
+
+// Frozen columns on xl screens and wider (officer on the left; status + actions on the right).
+// Fixed right-hand widths so the offsets add up: actions 3rem → status sits 3rem from the edge.
+const PIN = {
+  officer: "border-r pl-4 xl:sticky xl:left-0 xl:z-10",
+  status: "w-[7rem] border-l xl:sticky xl:right-12 xl:z-10",
+  actions: "w-12 px-2 xl:sticky xl:right-0 xl:z-10",
+};
 
 function ActiveBadge({ active }) {
   return active ? <Badge variant="secondary">Active</Badge> : <Badge variant="outline" className="text-muted-foreground">Inactive</Badge>;
@@ -304,7 +317,7 @@ const Officers = () => {
 
   return (
     <div className="grid gap-6">
-      <PageHeader title="Field officers" description="Officers who resolve complaints in each department.">
+      <PageHeader icon={ShieldCheck} title="Field officers" description="Officers who resolve complaints in each department.">
         <Button variant="outline" onClick={load} disabled={loading}>
           <RefreshCw className={cn(loading && "animate-spin")} />
           Refresh
@@ -315,34 +328,38 @@ const Officers = () => {
         </Button>
       </PageHeader>
 
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <Tabs value={tab} onValueChange={setTab}>
-          <TabsList>
-            {[["all", "All"], ["active", "Active"], ["inactive", "Inactive"]].map(([value, label]) => (
-              <TabsTrigger key={value} value={value}>
-                {label}
-                <span className="tabular-nums text-muted-foreground">{loading && !officers.length ? "" : formatNumber(counts[value])}</span>
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <Combobox
-            aria-label="Department"
+      <Card className="overflow-hidden">
+        <FilterBar
+          onReset={() => { setSearch(""); setDepartment(""); setTab("all"); }}
+          activeCount={(search ? 1 : 0) + (department ? 1 : 0) + (tab !== "all" ? 1 : 0)}
+          matchCount={filtered.length}
+          noun="officer"
+        >
+          <FilterField label="Status" className="min-w-0 flex-none">
+            <Tabs value={tab} onValueChange={setTab}>
+              <TabsList aria-label="Status" className={filterTabsListClass}>
+                {[["all", "All"], ["active", "Active"], ["inactive", "Inactive"]].map(([value, label]) => (
+                  <TabsTrigger key={value} value={value} className={filterTabsTriggerClass}>
+                    {label}
+                    <span className="tabular-nums text-muted-foreground group-data-[state=active]:text-primary">{loading && !officers.length ? "" : formatNumber(counts[value])}</span>
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          </FilterField>
+          <FilterSelect
+            id="of-filter-department"
+            label="Department"
+            icon={Building2}
             value={department}
             onChange={setDepartment}
-            options={[{ value: "", label: "All departments" }, ...departmentOptions]}
-            className="sm:w-56"
+            options={[{ value: "", label: "All" }, ...departmentOptions]}
+            searchPlaceholder="Search departments…"
             contentClassName="w-64"
           />
-          <div className="relative sm:w-64">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, email, zone…" aria-label="Search officers" className="pl-8" />
-          </div>
-        </div>
-      </div>
+          <FilterSearch id="of-filter-search" value={search} onChange={setSearch} placeholder="Name, email, mobile, zone…" />
+        </FilterBar>
 
-      <Card className="overflow-hidden">
         {loadError ? (
           <EmptyState icon={Inbox} title="Couldn't load officers" description={loadError}>
             <Button variant="outline" className="mt-2" onClick={load}>Try again</Button>
@@ -350,56 +367,86 @@ const Officers = () => {
         ) : (
           <Table>
             <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead className="pl-4">Officer</TableHead>
+              <TableRow plain>
+                <TableHead className={PIN.officer}>Officer</TableHead>
                 <TableHead>Department</TableHead>
                 <TableHead>Zone / ward</TableHead>
-                <TableHead>Mobile</TableHead>
-                <TableHead className="text-right">Assigned</TableHead>
-                <TableHead>Status</TableHead>
+                <TableHead>Assigned</TableHead>
                 <TableHead>Joined</TableHead>
-                <TableHead className="w-12"><span className="sr-only">Actions</span></TableHead>
+                <TableHead className={PIN.status}>Status</TableHead>
+                <TableHead className={PIN.actions}><span className="sr-only">Actions</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {loading && officers.length === 0 ? (
                 Array.from({ length: 8 }, (_, i) => (
-                  <TableRow key={i} className="hover:bg-transparent">
-                    <TableCell className="pl-4"><div className="flex items-center gap-3"><Skeleton className="size-8 rounded-full" /><Skeleton className="h-4 w-36" /></div></TableCell>
-                    {Array.from({ length: 7 }, (__, j) => <TableCell key={j}><Skeleton className="h-4 w-16" /></TableCell>)}
+                  <TableRow key={i} plain>
+                    <TableCell className={PIN.officer}>
+                      <div className="flex items-center gap-3">
+                        <Skeleton className="size-9 rounded-full" />
+                        <div className="grid w-60 gap-2">
+                          <Skeleton className="h-4 w-32" />
+                          <Skeleton className="h-3 w-44" />
+                          <Skeleton className="h-3 w-24" />
+                        </div>
+                      </div>
+                    </TableCell>
+                    {Array.from({ length: 4 }, (__, j) => <TableCell key={j}><Skeleton className="h-4 w-20" /></TableCell>)}
+                    <TableCell className={PIN.status}><Skeleton className="h-5 w-14" /></TableCell>
+                    <TableCell className={PIN.actions} />
                   </TableRow>
                 ))
               ) : rows.length === 0 ? (
-                <TableRow className="hover:bg-transparent">
-                  <TableCell colSpan={8} className="p-0">
+                <TableRow plain>
+                  <TableCell colSpan={7} className="p-0">
                     {officers.length === 0 ? (
                       <EmptyState icon={ShieldCheck} title="No officers yet" description="Add officers so complaints can be assigned to them.">
                         <Button className="mt-2" onClick={() => setEditing("new")}><Plus /> Add officer</Button>
                       </EmptyState>
                     ) : (
-                      <EmptyState icon={Search} title="No officers match" description="Try a different search, department or tab." />
+                      <EmptyState icon={Search} title="No officers match" description="Try a different search, department or status." />
                     )}
                   </TableCell>
                 </TableRow>
               ) : (
                 rows.map((o) => (
                   <TableRow key={o._id} className={cn("cursor-pointer", loading && "opacity-60")} onClick={() => setViewTarget(o)}>
-                    <TableCell className="pl-4">
+                    <TableCell className={PIN.officer}>
                       <div className="flex items-center gap-3">
-                        <Avatar name={o.name} />
-                        <div className="grid min-w-0 leading-tight">
-                          <span className="truncate font-medium">{o.name}</span>
-                          <span className="truncate text-xs text-muted-foreground">{o.email}</span>
+                        <Avatar name={o.name} className="size-9" />
+                        <div className="grid w-60 gap-0.5">
+                          <span className="truncate font-semibold" title={o.name}>{o.name}</span>
+                          <CellLine icon={Mail} title={o.email}>{o.email}</CellLine>
+                          <CellLine icon={Phone}>{o.mobile || "—"}</CellLine>
                         </div>
                       </div>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">{o.department}</TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground">{o.zone || "—"}</TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground">{o.mobile}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatNumber(o.assignedCount || 0)}</TableCell>
-                    <TableCell><ActiveBadge active={o.isActive} /></TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground">{formatDate(o.createdAt)}</TableCell>
-                    <TableCell onClick={(e) => e.stopPropagation()}>
+                    <TableCell>
+                      <div className="flex items-center gap-2 whitespace-nowrap">
+                        <CategoryIcon category={o.department} />
+                        {o.department}
+                      </div>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {o.zone ? <CellLine icon={MapPin} className="text-sm text-foreground">{o.zone}</CellLine> : <span className="text-muted-foreground">—</span>}
+                    </TableCell>
+                    <TableCell>
+                      <span
+                        className={cn("inline-flex items-center gap-1.5 tabular-nums", !o.assignedCount && "text-muted-foreground")}
+                        title={plural(o.assignedCount || 0, "assigned complaint")}
+                      >
+                        <MessagesSquare className="size-4 text-muted-foreground" />
+                        {formatNumber(o.assignedCount || 0)}
+                      </span>
+                    </TableCell>
+                    <TableCell>
+                      <div className="grid gap-0.5 whitespace-nowrap">
+                        <span>{formatDate(o.createdAt)}</span>
+                        <span className="text-xs text-muted-foreground">{timeAgo(o.createdAt)}</span>
+                      </div>
+                    </TableCell>
+                    <TableCell className={PIN.status}><ActiveBadge active={o.isActive} /></TableCell>
+                    <TableCell className={PIN.actions} onClick={(e) => e.stopPropagation()}>
                       <DropdownMenu modal={false}>
                         <DropdownMenuTrigger asChild>
                           <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${o.name}`}>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, CircleCheck, Clock, Inbox, MessageSquareWarning, RefreshCw, TriangleAlert, Users } from "lucide-react";
+import { ArrowRight, CircleCheck, Clock, Inbox, LayoutDashboard, MessageSquareWarning, RefreshCw, TriangleAlert, Users } from "lucide-react";
 import { api, session } from "../../lib/api";
 import { cn } from "../../lib/utils";
 import { formatDate, formatNumber, plural, timeAgo } from "../../lib/format";
@@ -72,7 +72,7 @@ const Dashboard = () => {
 
   return (
     <div className="grid gap-6">
-      <PageHeader title={`${greeting}, ${session.name()}`} description="Here is what is happening with complaints across UrbanCare.">
+      <PageHeader icon={LayoutDashboard} title={`${greeting}, ${session.name()}`} description="Here is what is happening with complaints across UrbanCare.">
         <Button variant="outline" onClick={load} disabled={loading}>
           <RefreshCw className={cn(loading && "animate-spin")} />
           Refresh
@@ -147,7 +147,7 @@ const Dashboard = () => {
             ) : (
               <Table>
                 <TableHeader>
-                  <TableRow className="hover:bg-transparent">
+                  <TableRow plain>
                     <TableHead className="pl-6">Complaint</TableHead>
                     <TableHead>Priority</TableHead>
                     <TableHead>Status</TableHead>

@@ -1,10 +1,181 @@
-import { ArrowDown, ArrowRight, ArrowUp, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, LoaderCircle } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowDown, ArrowRight, ArrowUp, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Droplets, HeartPulse, Lightbulb,
+  LoaderCircle, PawPrint, Recycle, Search, Shapes, Siren, TrafficCone, Trees, Volume2, X,
+} from "lucide-react";
 import { cn } from "../lib/utils";
-import { formatNumber } from "../lib/format";
+import { formatNumber, plural } from "../lib/format";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 import { Combobox } from "./ui/combobox";
+import { Input, Label } from "./ui/form-controls";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from "./ui/dialog";
+
+// ── Category / department icon ───────────────────────────────────────────────
+// Complaint categories and officer departments are the same list (DEPARTMENTS in lib/format).
+const CATEGORY_ICONS = {
+  "Sanitation & Garbage": Recycle,
+  "Street Light & Electricity": Lightbulb,
+  "Traffic & Roads": TrafficCone,
+  "Parks & Public Spaces": Trees,
+  "Animal Issues": PawPrint,
+  "Water Supply & Drainage": Droplets,
+  "Noise & Pollution": Volume2,
+  "Safety & Emergency": Siren,
+  "Public Health & Hygiene": HeartPulse,
+};
+
+/** Small tinted icon chip for a category (its name is the tooltip). */
+export function CategoryIcon({ category, className }) {
+  const Icon = CATEGORY_ICONS[category] || Shapes;
+  return (
+    <span
+      role="img"
+      aria-label={category || "Category"}
+      title={category}
+      className={cn("inline-flex size-5 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary", className)}
+    >
+      <Icon className="size-3" />
+    </span>
+  );
+}
+
+// ── Filter bar (top of a table card) ─────────────────────────────────────────
+/**
+ * One row of labelled filters. When they don't fit, the row scrolls sideways (it never wraps)
+ * and fades at the edge with more behind it. While `activeCount` > 0, a line underneath says how
+ * many `noun`s match (`matchCount`) and offers "× Clear filters (n)"; with no filter on it's hidden.
+ */
+export function FilterBar({ children, onReset, activeCount = 0, matchCount, noun, className }) {
+  const [scrollRef, edges] = useScrollEdges();
+  const fade = 28;
+  // Fade the edge that has more filters hidden behind it.
+  const mask =
+    edges.left || edges.right
+      ? `linear-gradient(to right, ${edges.left ? `transparent, #000 ${fade}px` : "#000"}, ${
+          edges.right ? `#000 calc(100% - ${fade}px), transparent` : "#000"
+        })`
+      : undefined;
+  return (
+    <div className={cn("border-b", className)}>
+      <div
+        ref={scrollRef}
+        className="flex items-end gap-3 overflow-x-auto px-4 pb-3 pt-4 [scrollbar-width:thin]"
+        style={mask ? { maskImage: mask, WebkitMaskImage: mask } : undefined}
+      >
+        {children}
+      </div>
+      {/* Only while a filter is on: how many match + clear. */}
+      {activeCount > 0 && (
+        <div className="-mt-0.5 flex flex-wrap items-center justify-end gap-x-5 gap-y-1 px-4 pb-3 text-[13px]">
+          {matchCount !== undefined && (
+            <span className="font-semibold">
+              {plural(matchCount, noun)} {matchCount === 1 ? "matches" : "match"} these filters
+            </span>
+          )}
+          {onReset && (
+            <button
+              type="button"
+              onClick={onReset}
+              className="inline-flex items-center gap-1.5 rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <X className="size-[14px]" />
+              Clear filters <span className="tabular-nums">({activeCount})</span>
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Ref for a sideways-scrolling box + whether there is more to see on the left / right. */
+function useScrollEdges() {
+  const ref = useRef(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const update = () => {
+      const left = el.scrollLeft > 1;
+      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+      setEdges((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
+    };
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    Array.from(el.children).forEach((child) => observer.observe(child));
+    return () => {
+      el.removeEventListener("scroll", update);
+      observer.disconnect();
+    };
+  }, []);
+  return [ref, edges];
+}
+
+/**
+ * Small uppercase label above a filter control. Fields share the row equally (never narrower
+ * than 10.5rem); pass `className="flex-none"` for one that keeps its own width (date ranges, tabs).
+ */
+export function FilterField({ label, htmlFor, className, children }) {
+  const labelClass = "text-[11px] font-semibold uppercase leading-none tracking-[0.06em] text-muted-foreground";
+  return (
+    <div className={cn("grid min-w-[10.5rem] flex-1 basis-0 content-start gap-2", className)}>
+      {htmlFor ? <Label htmlFor={htmlFor} className={labelClass}>{label}</Label> : <span className={labelClass}>{label}</span>}
+      {children}
+    </div>
+  );
+}
+
+/** Filter controls: 32px high, 13px text, flat, a shade lighter than the bar. */
+const FILTER_CONTROL = "h-[32px] rounded-lg border-input bg-card px-2.5 text-[13px] shadow-none";
+
+/** Labelled searchable dropdown for a filter bar. Takes Combobox props (value, onChange, options, icon…). */
+export function FilterSelect({ id, label, className, ...comboboxProps }) {
+  return (
+    <FilterField label={label} htmlFor={id} className={className}>
+      <Combobox
+        id={id}
+        className={cn(
+          FILTER_CONTROL,
+          "gap-2 hover:border-foreground/25 hover:bg-card hover:text-foreground active:scale-100 [&_svg]:size-[14px]"
+        )}
+        {...comboboxProps}
+      />
+    </FilterField>
+  );
+}
+
+/** Labelled "from – to" pair of date inputs. */
+export function FilterDateRange({ id, label, from, to, onFromChange, onToChange }) {
+  const input = cn(FILTER_CONTROL, "w-[8.5rem] px-2");
+  return (
+    <FilterField label={label} htmlFor={`${id}-from`} className="min-w-0 flex-none">
+      <div className="flex items-center gap-1.5">
+        <Input id={`${id}-from`} type="date" value={from} max={to || undefined} onChange={(e) => onFromChange(e.target.value)} className={input} />
+        <span className="text-muted-foreground">–</span>
+        <Input type="date" aria-label={`${label}, until`} value={to} min={from || undefined} onChange={(e) => onToChange(e.target.value)} className={input} />
+      </div>
+    </FilterField>
+  );
+}
+
+/** Labelled search box for a filter bar. */
+export function FilterSearch({ id, label = "Search", value, onChange, placeholder, className }) {
+  return (
+    <FilterField label={label} htmlFor={id} className={cn("min-w-[16rem]", className)}>
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-[14px] -translate-y-1/2 text-muted-foreground" />
+        <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className={cn(FILTER_CONTROL, "pl-8")} />
+      </div>
+    </FilterField>
+  );
+}
+
+/** Segmented tabs sized for a filter bar (label + count per tab). */
+export const filterTabsListClass = "h-[32px] rounded-lg p-[3px]";
+export const filterTabsTriggerClass = "h-[26px] rounded-md px-2.5 text-[13px]";
 
 // ── Status & priority ────────────────────────────────────────────────────────
 const STATUS_DOT = {
@@ -57,12 +228,15 @@ export function PriorityLabel({ priority }) {
 }
 
 // ── Page header ──────────────────────────────────────────────────────────────
-export function PageHeader({ title, description, children }) {
+export function PageHeader({ icon: Icon, title, description, children }) {
   return (
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-      <div className="grid gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {description && <p className="text-sm text-muted-foreground">{description}</p>}
+    <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex items-start gap-3">
+        {Icon && <Icon aria-hidden="true" className="mt-1 size-6 shrink-0 text-primary" />}
+        <div className="grid gap-1">
+          <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+          {description && <p className="text-sm text-muted-foreground">{description}</p>}
+        </div>
       </div>
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
     </div>

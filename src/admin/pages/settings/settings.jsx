@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { Check, Info, LogOut, Monitor, Moon, Sun } from "lucide-react";
+import { Check, Info, LogOut, Monitor, Moon, Settings as SettingsIcon, Sun } from "lucide-react";
 import { session } from "../../lib/api";
 import { useTheme } from "../../lib/theme";
 import { cn } from "../../lib/utils";
@@ -47,7 +47,7 @@ const Settings = () => {
 
   return (
     <div className="grid max-w-3xl gap-6">
-      <PageHeader title="Settings" description="Your admin account and how the admin panel looks." />
+      <PageHeader icon={SettingsIcon} title="Settings" description="Your admin account and how the admin panel looks." />
 
       <Card>
         <CardHeader>

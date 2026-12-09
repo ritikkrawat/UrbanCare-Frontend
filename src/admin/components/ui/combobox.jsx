@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Command } from "cmdk";
-import { Check, ChevronsUpDown, Search } from "lucide-react";
+import { Check, ChevronDown, Search } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { Button } from "./button";
 import { Popover, PopoverContent, PopoverTrigger } from "./menu";
@@ -13,6 +13,7 @@ const containsFilter = (_value, search, keywords) =>
 /**
  * Searchable dropdown (shadcn/ui "combobox": Popover + Command).
  * options: [{ value, label }]. `value` may be "" (e.g. an "All" option).
+ * icon: optional lucide icon shown before the selected label (filter bars).
  */
 export function Combobox({
   value,
@@ -27,6 +28,7 @@ export function Combobox({
   id,
   disabled,
   invalid,
+  icon: Icon,
   "aria-label": ariaLabel,
 }) {
   const [open, setOpen] = useState(false);
@@ -50,8 +52,11 @@ export function Combobox({
             className
           )}
         >
-          <span className="truncate">{selected ? selected.label : placeholder}</span>
-          <ChevronsUpDown className="opacity-50" />
+          <span className="flex min-w-0 items-center gap-2">
+            {Icon && <Icon className="text-muted-foreground" />}
+            <span className="truncate">{selected ? selected.label : placeholder}</span>
+          </span>
+          <ChevronDown className="opacity-50" />
         </Button>
       </PopoverTrigger>
       <PopoverContent

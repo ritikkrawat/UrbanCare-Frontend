@@ -28,7 +28,12 @@ export function useAdminTheme() {
 
   useLayoutEffect(() => {
     document.body.classList.add("admin-ui");
-    return () => document.body.classList.remove("admin-ui", "dark");
+    // Smaller base size for the admin panel (see `.admin-root` in admin.css).
+    document.documentElement.classList.add("admin-root");
+    return () => {
+      document.body.classList.remove("admin-ui", "dark");
+      document.documentElement.classList.remove("admin-root");
+    };
   }, []);
 
   useLayoutEffect(() => {

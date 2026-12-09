@@ -25,6 +25,11 @@ export function formatDateTime(iso) {
   });
 }
 
+export function formatTime(iso) {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+}
+
 /** "3 min ago", "5 h ago", "2 d ago", then a date. */
 export function timeAgo(iso) {
   if (!iso) return "—";
@@ -34,6 +39,17 @@ export function timeAgo(iso) {
   if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
   if (s < 7 * 86400) return `${Math.floor(s / 86400)} d ago`;
   return formatDate(iso);
+}
+
+/** A length of time, two units at most: "12 min", "5 h 20 min", "6 d 2 h". */
+export function formatDuration(ms) {
+  const min = Math.floor(Math.max(0, ms || 0) / 60000);
+  if (min < 1) return "< 1 min";
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return min % 60 ? `${h} h ${min % 60} min` : `${h} h`;
+  const d = Math.floor(h / 24);
+  return h % 24 ? `${d} d ${h % 24} h` : `${d} d`;
 }
 
 export function initials(name) {

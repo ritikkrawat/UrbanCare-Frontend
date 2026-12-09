@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  Building2, CalendarDays, ChartColumn, ChevronsUpDown, LayoutDashboard, LogOut, Menu, MessageSquareWarning,
-  Monitor, Moon, Settings, ShieldCheck, Sun, Users,
+  Building2, ChartColumn, ChevronDown, LayoutDashboard, LogOut, Menu, MessageSquareWarning, Monitor, Moon, PanelLeft,
+  Settings, ShieldCheck, Sun, Users,
 } from "lucide-react";
 import { cn } from "../lib/utils";
 import { api, session } from "../lib/api";
@@ -37,22 +37,14 @@ const NAV = [
   },
 ];
 
-const PAGE_TITLES = {
-  "/admin/dashboard": "Dashboard",
-  "/admin/complaints": "Complaints",
-  "/admin/users": "Users",
-  "/admin/officers": "Field officers",
-  "/admin/analytics": "Analytics",
-  "/admin/settings": "Settings",
-};
-
 const navLinkClass = ({ isActive }) =>
   cn(
-    "group flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm text-sidebar-foreground transition-all hover:bg-sidebar-accent hover:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0",
-    isActive && "bg-primary font-medium text-primary-foreground shadow-sm shadow-primary/30 hover:bg-primary hover:text-primary-foreground"
+    "group flex h-9 items-center gap-3 rounded-xl px-3 text-sm text-sidebar-foreground transition-all hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:scale-[0.98] [&_svg]:size-4 [&_svg]:shrink-0",
+    isActive && "bg-primary font-semibold text-primary-foreground shadow-md shadow-primary/25 hover:bg-primary hover:text-primary-foreground"
   );
 
-function UserMenu() {
+/** Account menu. `card`: bottom of the sidebar; `bar`: top bar. */
+function UserMenu({ variant = "card" }) {
   const navigate = useNavigate();
   const name = session.name();
   const email = session.email();
@@ -65,19 +57,32 @@ function UserMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          className="flex w-full items-center gap-2 rounded-md p-1.5 text-left text-sm text-sidebar-accent-foreground transition-colors hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-sidebar-accent"
-        >
-          <Avatar name={name} className="rounded-md" />
-          <span className="grid min-w-0 flex-1 leading-tight">
-            <span className="truncate font-medium">{name}</span>
-            <span className="truncate text-xs text-sidebar-muted">{email || "Administrator"}</span>
-          </span>
-          <ChevronsUpDown className="size-4 text-sidebar-muted" />
-        </button>
+        {variant === "bar" ? (
+          <button
+            type="button"
+            className="flex items-center gap-2.5 rounded-xl p-1 pr-2 text-left text-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted"
+          >
+            <Avatar name={name} className="size-9" />
+            <span className="hidden min-w-0 leading-tight sm:grid">
+              <span className="truncate font-semibold">{name}</span>
+              <span className="truncate text-xs text-muted-foreground">Admin</span>
+            </span>
+            <ChevronDown className="size-4 text-muted-foreground" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="flex w-full items-center gap-3 rounded-2xl border bg-card p-3 text-left text-sm shadow-sm transition-all hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Avatar name={name} className="size-10 text-sm" />
+            <span className="grid min-w-0 flex-1 leading-tight">
+              <span className="truncate font-semibold text-foreground">{name}</span>
+              <span className="truncate text-xs text-muted-foreground">Admin{email && ` · ${email}`}</span>
+            </span>
+          </button>
+        )}
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align="start" className="w-56">
+      <DropdownMenuContent side={variant === "bar" ? "bottom" : "top"} align={variant === "bar" ? "end" : "start"} className="w-56">
         <DropdownMenuLabel className="font-normal">
           <div className="grid leading-tight">
             <span className="truncate font-medium">{name}</span>
@@ -100,21 +105,21 @@ function UserMenu() {
 function SidebarNav({ pending }) {
   return (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
-      <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-sidebar-border px-4">
-        <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm shadow-primary/40">
-          <Building2 className="size-4" />
+      <div className="flex h-16 shrink-0 items-center gap-3 px-5">
+        <div className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-md shadow-primary/30">
+          <Building2 className="size-5" />
         </div>
         <div className="grid leading-tight">
-          <span className="text-sm font-semibold text-sidebar-accent-foreground">UrbanCare</span>
-          <span className="text-xs text-sidebar-muted">Admin panel</span>
+          <span className="text-base font-bold text-sidebar-accent-foreground">UrbanCare</span>
+          <span className="text-xs text-sidebar-muted">Admin</span>
         </div>
       </div>
 
-      <nav className="flex-1 space-y-5 overflow-y-auto p-3" aria-label="Admin">
+      <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4" aria-label="Admin">
         {NAV.map((group) => (
           <div key={group.label}>
-            <p className="px-2.5 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-sidebar-muted">{group.label}</p>
-            <ul className="grid gap-0.5">
+            <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-sidebar-muted">{group.label}</p>
+            <ul className="grid gap-1">
               {group.items.map(({ to, label, icon: Icon, showPending }) => (
                 <li key={to}>
                   <NavLink to={to} className={navLinkClass}>
@@ -122,7 +127,7 @@ function SidebarNav({ pending }) {
                     {label}
                     {showPending && pending > 0 && (
                       <span
-                        className="ml-auto min-w-5 rounded-full bg-amber-400 px-1.5 py-0.5 text-center text-[11px] font-semibold tabular-nums text-amber-950"
+                        className="ml-auto min-w-6 rounded-full bg-primary px-1.5 py-0.5 text-center text-[11px] font-semibold tabular-nums text-primary-foreground group-[.active]:bg-primary-foreground group-[.active]:text-primary"
                         title={`${pending} pending`}
                       >
                         {pending}
@@ -137,12 +142,12 @@ function SidebarNav({ pending }) {
         ))}
       </nav>
 
-      <div className="grid gap-1 border-t border-sidebar-border p-3">
+      <div className="grid gap-3 p-3">
         <NavLink to="/admin/settings" className={navLinkClass}>
           <Settings />
           Settings
         </NavLink>
-        <UserMenu />
+        <UserMenu variant="card" />
       </div>
     </div>
   );
@@ -168,11 +173,18 @@ function ThemeMenu() {
   );
 }
 
+const SIDEBAR_KEY = "adminSidebar"; // "open" | "collapsed" (wide screens only)
+
 /** Admin shell: sidebar (a slide-in sheet on small screens), top bar, and the page. */
 const AdminLayout = () => {
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(SIDEBAR_KEY) === "collapsed");
   const [pending, setPending] = useState(0);
+
+  useEffect(() => {
+    localStorage.setItem(SIDEBAR_KEY, collapsed ? "collapsed" : "open");
+  }, [collapsed]);
 
   const refreshCounts = useCallback(async () => {
     try {
@@ -194,7 +206,7 @@ const AdminLayout = () => {
   return (
     <ShellContext.Provider value={{ pending, refreshCounts }}>
       <div className="flex min-h-screen bg-background">
-        <aside className="sticky top-0 hidden h-screen w-60 shrink-0 border-r border-sidebar-border md:block">
+        <aside className={cn("sticky top-0 hidden h-screen w-64 shrink-0 border-r border-sidebar-border", !collapsed && "md:block")}>
           <SidebarNav pending={pending} />
         </aside>
 
@@ -206,26 +218,28 @@ const AdminLayout = () => {
         </Sheet>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b bg-card/85 px-4 backdrop-blur sm:px-6">
+          <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur sm:px-6">
             <Button variant="ghost" size="icon-sm" className="md:hidden" onClick={() => setMobileOpen(true)} aria-label="Open navigation">
               <Menu />
             </Button>
-            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm">
-              <span className="hidden text-muted-foreground sm:inline">Admin</span>
-              <span className="hidden text-muted-foreground sm:inline">/</span>
-              <span className="font-medium">{PAGE_TITLES[location.pathname] || "Admin"}</span>
-            </nav>
-            <div className="ml-auto flex items-center gap-3">
-              <span className="hidden items-center gap-1.5 text-sm text-muted-foreground sm:flex">
-                <CalendarDays className="size-4" />
-                {new Date().toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}
-              </span>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="hidden text-muted-foreground md:inline-flex"
+              onClick={() => setCollapsed((c) => !c)}
+              aria-label={collapsed ? "Show sidebar" : "Hide sidebar"}
+              aria-pressed={!collapsed}
+            >
+              <PanelLeft />
+            </Button>
+            <div className="ml-auto flex items-center gap-2">
               <ThemeMenu />
+              <UserMenu variant="bar" />
             </div>
           </header>
 
           <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
-            <div className="mx-auto w-full max-w-7xl">
+            <div className="w-full">
               <Outlet />
             </div>
           </main>

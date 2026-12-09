@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
-import { CircleCheck, Clock, Hourglass, MessageSquareWarning, RefreshCw } from "lucide-react";
+import { ChartColumn, CircleCheck, Clock, Hourglass, MessageSquareWarning, RefreshCw } from "lucide-react";
 import { api } from "../../lib/api";
 import { cn } from "../../lib/utils";
 import { formatNumber, STATUSES, timeAgo } from "../../lib/format";
@@ -116,7 +116,7 @@ function TrendCard({ trend }) {
           <div className="max-h-72 overflow-auto rounded-md border">
             <Table>
               <TableHeader>
-                <TableRow className="hover:bg-transparent">
+                <TableRow plain>
                   <TableHead>Period</TableHead>
                   <TableHead className="text-right">Filed</TableHead>
                   <TableHead className="text-right">Resolved</TableHead>
@@ -288,7 +288,7 @@ const Analytics = () => {
 
   return (
     <div className="grid gap-6">
-      <PageHeader title="Analytics" description="Trends, departments and how quickly complaints get resolved.">
+      <PageHeader icon={ChartColumn} title="Analytics" description="Trends, departments and how quickly complaints get resolved.">
         <Tabs value={range} onValueChange={setRange}>
           <TabsList>
             {RANGES.map((r) => (

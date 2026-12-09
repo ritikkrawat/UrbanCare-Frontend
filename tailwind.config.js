@@ -76,6 +76,10 @@ module.exports = {
           resolved: "hsl(var(--status-resolved))",
           closed: "hsl(var(--status-closed))",
         },
+        row: {
+          hover: "hsl(var(--row-hover))",
+          selected: "hsl(var(--row-selected))",
+        },
       },
       borderRadius: {
         lg: "var(--radius)",

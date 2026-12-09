@@ -1,47 +1,131 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Download, Ellipsis, Eye, Image as ImageIcon, Inbox, RefreshCw, Search, Trash2, Video, X } from "lucide-react";
+import {
+  Building, Camera, CircleCheck, Columns3, Download, EllipsisVertical, Flag, Image as ImageIcon, Inbox, ListTree, Mail,
+  Map as MapIcon, MapPin, MessageSquareDashed, MessagesSquare, MessageSquareWarning, Phone, RefreshCw, RotateCcw, Search, Shapes,
+  Timer, Trash2, UserRound, UserX, Video,
+} from "lucide-react";
 import { api } from "../../lib/api";
 import { useShell } from "../../lib/shell";
 import { cn } from "../../lib/utils";
-import { downloadCsv, formatDate, formatDateTime, plural, PRIORITIES, STATUSES } from "../../lib/format";
+import {
+  downloadCsv, formatDate, formatDateTime, formatDuration, formatNumber, formatTime, plural, PRIORITIES, STATUSES, timeAgo,
+} from "../../lib/format";
+import {
+  AGE_BANDS, ageBandOf, countActiveFilters, distinct, EMPTY_FILTERS, hasMedia, hasNoNotes, matchesFilters,
+} from "../../lib/complaints";
 import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
 import { Combobox } from "../../components/ui/combobox";
 import { Field, Input, Textarea } from "../../components/ui/form-controls";
-import { Skeleton, Separator } from "../../components/ui/misc";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
+import { Avatar, Skeleton, Separator } from "../../components/ui/misc";
+import { CellLine, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "../../components/ui/dialog";
 import {
-  Checkbox, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+  Checkbox, DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
+  DropdownMenuSeparator, DropdownMenuTrigger, Tabs, TabsList, TabsTrigger,
 } from "../../components/ui/menu";
-import { ConfirmDialog, EmptyState, PageHeader, paginate, PriorityLabel, Spinner, StatusBadge, TablePagination } from "../../components/shared";
+import {
+  CategoryIcon, ConfirmDialog, EmptyState, FilterBar, FilterDateRange, FilterSelect, PageHeader, paginate, PriorityLabel, Spinner, StatusBadge,
+  StatusDot, TablePagination,
+} from "../../components/shared";
 import { MediaGallery } from "../../components/media-gallery";
 
 const statusOptions = STATUSES.map((s) => ({ value: s, label: s }));
 const officerLabel = (o) => `${o.name} — ${o.department}${o.isActive === false ? " (inactive)" : ""}`;
 
-// ── Media count cell ─────────────────────────────────────────────────────────
-function MediaCount({ images = [], videos = [] }) {
+/** How long the complaint has been open, or how long it took when it was resolved. */
+function ComplaintAge({ complaint: c }) {
+  if (!c.createdAt) return null;
+  const filed = new Date(c.createdAt).getTime();
+  if ((c.status === "Resolved" || c.status === "Closed") && c.resolvedAt) {
+    const took = formatDuration(new Date(c.resolvedAt).getTime() - filed);
+    return (
+      <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs text-emerald-700 dark:text-emerald-400" title={`Resolved ${took} after it was filed`}>
+        <CircleCheck className="size-3.5" />
+        {took}
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs text-muted-foreground" title={`Filed ${formatDateTime(c.createdAt)}`}>
+      <Timer className="size-3.5" />
+      {formatDuration(Date.now() - filed)}
+    </span>
+  );
+}
+
+/** Camera (or video) icon with the number of attached files. */
+function MediaBadge({ images, videos }) {
   const photos = images?.length || 0;
   const clips = videos?.length || 0;
-  if (!photos && !clips) return <span className="text-muted-foreground">—</span>;
+  if (!photos && !clips) return null;
+  const Icon = photos ? Camera : Video;
+  const label = [photos && plural(photos, "photo"), clips && plural(clips, "video")].filter(Boolean).join(", ");
   return (
-    <span className="inline-flex items-center gap-3 text-muted-foreground">
-      {photos > 0 && (
-        <span className="inline-flex items-center gap-1" title={plural(photos, "photo")}>
-          <ImageIcon className="size-3.5" />
-          <span className="tabular-nums text-foreground">{photos}</span>
-        </span>
-      )}
-      {clips > 0 && (
-        <span className="inline-flex items-center gap-1" title={plural(clips, "video")}>
-          <Video className="size-3.5" />
-          <span className="tabular-nums text-foreground">{clips}</span>
-        </span>
-      )}
+    <span role="img" aria-label={label} title={label} className="relative mr-1.5 mt-1 inline-flex shrink-0 text-muted-foreground">
+      <Icon className="size-4" />
+      <span className="absolute -right-2 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none tabular-nums text-primary-foreground">
+        {photos + clips}
+      </span>
     </span>
+  );
+}
+
+/** Priority · issue + category icon + age · complainant · mobile + media. */
+function ComplaintCell({ complaint: c }) {
+  const user = c.userId;
+  const title = c.subCategory || c.category;
+  return (
+    <div className="flex items-center gap-3">
+      <div className="w-20 shrink-0">
+        <PriorityLabel priority={c.priority} />
+      </div>
+      <div className="grid w-56 gap-0.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate font-semibold" title={title}>{title}</span>
+          <CategoryIcon category={c.category} />
+          <span className="ml-auto pl-1">
+            <ComplaintAge complaint={c} />
+          </span>
+        </div>
+        <CellLine icon={UserRound}>{user?.name || "Deleted user"}</CellLine>
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <CellLine icon={Phone}>{user?.mobile || "—"}</CellLine>
+          <MediaBadge images={c.images} videos={c.videos} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Latest admin note: when, what, and how many notes there are. */
+function LatestNote({ notes }) {
+  const count = notes?.length || 0;
+  const last = count ? notes[count - 1] : null;
+  return (
+    <div className="flex w-[13.25rem] items-center gap-3">
+      <div className="grid min-w-0 flex-1 gap-0.5 text-[12px]">
+        {last ? (
+          <>
+            <span className="truncate">
+              <span className="font-semibold text-primary">Admin</span>
+              <span className="text-muted-foreground" title={formatDateTime(last.createdAt)}> · {timeAgo(last.createdAt)}</span>
+            </span>
+            <span className="truncate text-muted-foreground" title={last.text}>{last.text}</span>
+          </>
+        ) : (
+          <span className="text-muted-foreground">No notes yet</span>
+        )}
+      </div>
+      {count > 0 && (
+        <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold tabular-nums text-foreground/80" title={plural(count, "note")}>
+          <MessagesSquare className="size-4" />
+          {count}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -68,7 +152,7 @@ function Section({ title, aside, children }) {
 }
 
 // ── Complaint side panel ─────────────────────────────────────────────────────
-function ComplaintSheet({ complaint: c, officers, onClose, onSaved }) {
+function ComplaintSheet({ complaint: c, officers, onClose, onSaved, onDelete }) {
   const [status, setStatus] = useState(c.status);
   const [officer, setOfficer] = useState(c.assignedOfficer?._id || "");
   const [note, setNote] = useState("");
@@ -192,6 +276,10 @@ function ComplaintSheet({ complaint: c, officers, onClose, onSaved }) {
         </SheetBody>
 
         <SheetFooter>
+          <Button variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive sm:mr-auto" onClick={onDelete}>
+            <Trash2 />
+            Delete
+          </Button>
           <Button variant="outline" onClick={onClose}>Close</Button>
           <Button onClick={save} disabled={!dirty || saving}>
             {saving && <Spinner />}
@@ -202,6 +290,312 @@ function ComplaintSheet({ complaint: c, officers, onClose, onSaved }) {
     </Sheet>
   );
 }
+
+// ── Summary cards and quick filters ──────────────────────────────────────────
+const STATUS_BAR = {
+  Pending: "bg-status-pending",
+  "In Progress": "bg-status-progress",
+  Resolved: "bg-status-resolved",
+  Closed: "bg-status-closed",
+};
+
+/** One status: name, how many, and its share of all complaints. Click to filter by it. */
+function StatusStat({ status, count, total, active, loading, onClick }) {
+  const share = total ? count / total : 0;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={cn(
+        "grid content-start gap-1 rounded-2xl border bg-card p-4 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        active && "border-primary/50 ring-1 ring-primary/30"
+      )}
+    >
+      <span className="flex items-center gap-2 text-sm text-muted-foreground">
+        <StatusDot status={status} />
+        {status}
+      </span>
+      <span className="text-3xl font-bold tracking-tight tabular-nums">
+        {loading ? <span className="inline-block h-9 w-14 animate-pulse rounded-md bg-muted align-middle" /> : formatNumber(count)}
+      </span>
+      <span className="mt-1 block h-1 overflow-hidden rounded-full bg-muted" title={`${Math.round(share * 100)}% of all complaints`}>
+        <span className={cn("block h-full rounded-full transition-[width] duration-500", STATUS_BAR[status])} style={{ width: `${share * 100}%` }} />
+      </span>
+    </button>
+  );
+}
+
+const AGE_TONE = {
+  "7d": "text-red-600 dark:text-red-400",
+  "3d": "text-amber-600 dark:text-amber-400",
+  "1d": "text-violet-600 dark:text-violet-400",
+};
+
+/** Open complaints by how long they have waited. Click a number to list those complaints. */
+function WaitingCard({ counts, active, onSelect, loading }) {
+  return (
+    <div className="col-span-2 grid content-start gap-1 rounded-2xl border bg-card p-4 shadow-sm">
+      <span className="text-sm text-muted-foreground">Open and waiting</span>
+      <div className="grid grid-cols-3 gap-1">
+        {AGE_BANDS.map((b) => (
+          <button
+            key={b.key}
+            type="button"
+            aria-pressed={active === b.key}
+            onClick={() => onSelect(active === b.key ? "" : b.key)}
+            title={`Pending or in progress, filed ${b.label} ago`}
+            className={cn(
+              "-mx-1.5 grid justify-items-start rounded-lg px-1.5 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              active === b.key && "bg-muted ring-1 ring-border"
+            )}
+          >
+            <span className={cn("text-3xl font-bold tracking-tight tabular-nums", AGE_TONE[b.key])}>
+              {loading ? "–" : formatNumber(counts[b.key] || 0)}
+            </span>
+            <span className="text-xs text-muted-foreground">{b.label}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const CHIP_TONE = {
+  red: { text: "text-red-600 dark:text-red-400", active: "border-red-300 bg-red-50 dark:border-red-500/40 dark:bg-red-500/10" },
+  amber: { text: "text-amber-600 dark:text-amber-400", active: "border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10" },
+  blue: { text: "text-blue-600 dark:text-blue-400", active: "border-blue-300 bg-blue-50 dark:border-blue-500/40 dark:bg-blue-500/10" },
+  violet: { text: "text-violet-600 dark:text-violet-400", active: "border-violet-300 bg-violet-50 dark:border-violet-500/40 dark:bg-violet-500/10" },
+};
+
+/** Toggle filter: coloured icon + label, then how many complaints match (all complaints). */
+function QuickChip({ icon: Icon, tone, label, count, active, onClick }) {
+  const t = CHIP_TONE[tone];
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={cn(
+        "inline-flex h-9 items-center gap-2 rounded-xl border bg-card px-3 text-sm font-medium shadow-sm transition-all hover:-translate-y-px hover:shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:translate-y-0",
+        active && t.active
+      )}
+    >
+      <Icon className={cn("size-4", t.text)} />
+      <span className={t.text}>{label}</span>
+      <span className="tabular-nums text-muted-foreground">{formatNumber(count)}</span>
+    </button>
+  );
+}
+
+// ── Columns ──────────────────────────────────────────────────────────────────
+// The select box and the Complaint column are always shown. The rest can be switched on and off
+// with the Columns button; the choice is saved in this browser.
+//
+// On xl screens and wider the outer columns stay put while the middle ones scroll sideways:
+// select + complaint on the left, Status + Latest note (when shown) on the right. Right-hand
+// widths are fixed so the offsets add up: Latest note is 15rem, so Status sits 15rem from the edge.
+const PIN_LEFT = {
+  select: "w-12 min-w-[3rem] pl-4 pr-0 xl:sticky xl:left-0 xl:z-10",
+  complaint: "border-r xl:sticky xl:left-12 xl:z-10",
+};
+
+function rightPins(showStatus, showNote) {
+  return {
+    status: cn("w-[9rem] border-l xl:sticky xl:z-10", showNote ? "xl:right-[15rem]" : "pr-4 xl:right-0"),
+    note: cn("w-[15rem] pr-4 xl:sticky xl:right-0 xl:z-10", !showStatus && "border-l"),
+  };
+}
+
+/** Status pill + when the complaint last changed. */
+function StatusCell({ complaint: c }) {
+  return (
+    <div className="grid w-[7.25rem] justify-items-start gap-1">
+      <StatusBadge status={c.status} />
+      <span className="max-w-full truncate text-xs text-muted-foreground" title={`Last updated ${formatDateTime(c.updatedAt)}`}>
+        Updated {timeAgo(c.updatedAt)}
+      </span>
+    </div>
+  );
+}
+
+/** Photo and video counts with icons, or a dash. */
+function MediaCounts({ images, videos }) {
+  const photos = images?.length || 0;
+  const clips = videos?.length || 0;
+  if (!photos && !clips) return <span className="text-muted-foreground">—</span>;
+  return (
+    <span className="inline-flex items-center gap-3 whitespace-nowrap text-muted-foreground">
+      {photos > 0 && (
+        <span className="inline-flex items-center gap-1" title={plural(photos, "photo")}>
+          <ImageIcon className="size-3.5" />
+          <span className="tabular-nums text-foreground">{photos}</span>
+        </span>
+      )}
+      {clips > 0 && (
+        <span className="inline-flex items-center gap-1" title={plural(clips, "video")}>
+          <Video className="size-3.5" />
+          <span className="tabular-nums text-foreground">{clips}</span>
+        </span>
+      )}
+    </span>
+  );
+}
+
+const isDone = (c) => c.status === "Resolved" || c.status === "Closed";
+const dash = <span className="text-muted-foreground">—</span>;
+
+const COLUMNS = [
+  {
+    key: "reference",
+    label: "Reference",
+    cell: (c) => (
+      <div className="grid gap-0.5 whitespace-nowrap">
+        <span className="font-mono text-xs font-medium">{c.registrationNumber}</span>
+        <span className="text-xs text-muted-foreground">{c.category || "—"}</span>
+      </div>
+    ),
+  },
+  {
+    key: "location",
+    label: "Location",
+    cell: (c) => (
+      <div className="grid gap-0.5 whitespace-nowrap">
+        <CellLine icon={MapPin} className="text-sm text-foreground">{c.city || "—"}</CellLine>
+        <span className="pl-5 text-xs text-muted-foreground">{[c.state, c.pincode].filter(Boolean).join(" · ")}</span>
+      </div>
+    ),
+  },
+  {
+    key: "officer",
+    label: "Officer",
+    cell: (c) =>
+      c.assignedOfficer ? (
+        <div className="flex items-center gap-2 whitespace-nowrap">
+          <Avatar name={c.assignedOfficer.name} className="size-7 text-[10px]" />
+          <div className="grid leading-tight">
+            <span>{c.assignedOfficer.name}</span>
+            <span className="text-xs text-muted-foreground">{c.assignedOfficer.department}</span>
+          </div>
+        </div>
+      ) : (
+        <span className="whitespace-nowrap text-muted-foreground">Unassigned</span>
+      ),
+  },
+  {
+    key: "filed",
+    label: "Filed",
+    cell: (c) => (
+      <div className="grid gap-0.5 whitespace-nowrap">
+        <span>{formatDate(c.createdAt)}</span>
+        <span className="text-xs text-muted-foreground">{formatTime(c.createdAt)}</span>
+      </div>
+    ),
+  },
+  {
+    key: "email",
+    label: "Complainant email",
+    hiddenByDefault: true,
+    cell: (c) =>
+      c.userId?.email ? (
+        <CellLine icon={Mail} className="max-w-[16rem] text-sm text-foreground" title={c.userId.email}>{c.userId.email}</CellLine>
+      ) : (
+        dash
+      ),
+  },
+  {
+    key: "address",
+    label: "Address",
+    hiddenByDefault: true,
+    cell: (c) => {
+      const line = [c.addressLine1, c.addressLine2].filter(Boolean).join(", ");
+      return (
+        <div className="grid w-56 gap-0.5">
+          <span className="truncate" title={line}>{line || "—"}</span>
+          {c.exactLocation && <span className="truncate text-xs text-muted-foreground" title={c.exactLocation}>{c.exactLocation}</span>}
+        </div>
+      );
+    },
+  },
+  {
+    key: "media",
+    label: "Photos & videos",
+    hiddenByDefault: true,
+    cell: (c) => <MediaCounts images={c.images} videos={c.videos} />,
+  },
+  {
+    key: "resolved",
+    label: "Resolved",
+    hiddenByDefault: true,
+    cell: (c) =>
+      isDone(c) && c.resolvedAt ? (
+        <div className="grid gap-0.5 whitespace-nowrap">
+          <span>{formatDate(c.resolvedAt)}</span>
+          <span className="text-xs text-muted-foreground">in {formatDuration(new Date(c.resolvedAt) - new Date(c.createdAt))}</span>
+        </div>
+      ) : (
+        dash
+      ),
+  },
+  { key: "status", label: "Status", pinned: true, cell: (c) => <StatusCell complaint={c} /> },
+  { key: "note", label: "Latest note", pinned: true, cell: (c) => <LatestNote notes={c.adminNotes} /> },
+];
+
+const COLUMNS_KEY = "adminComplaintColumns";
+const DEFAULT_HIDDEN = COLUMNS.filter((col) => col.hiddenByDefault).map((col) => col.key);
+
+/** Saved hidden columns. Columns added after the choice was saved get their default. */
+function loadHiddenColumns() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(COLUMNS_KEY) || "null");
+    if (Array.isArray(saved?.hidden) && Array.isArray(saved?.known)) {
+      return COLUMNS.filter((col) => (saved.known.includes(col.key) ? saved.hidden.includes(col.key) : col.hiddenByDefault)).map(
+        (col) => col.key
+      );
+    }
+  } catch {
+    // Unreadable setting: use the defaults.
+  }
+  return DEFAULT_HIDDEN;
+}
+
+/** Columns button: tick the columns to show. Stays open while ticking. */
+function ColumnsMenu({ hidden, onChange }) {
+  const toggle = (key) => onChange(hidden.includes(key) ? hidden.filter((k) => k !== key) : [...hidden, key]);
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="icon" className="size-9 rounded-xl" aria-label="Choose columns" title="Columns">
+          <Columns3 />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-60">
+        <DropdownMenuLabel className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+          Columns · {COLUMNS.length - hidden.length + 1} shown
+        </DropdownMenuLabel>
+        <DropdownMenuCheckboxItem checked disabled>Complaint</DropdownMenuCheckboxItem>
+        {COLUMNS.map((col) => (
+          <DropdownMenuCheckboxItem
+            key={col.key}
+            checked={!hidden.includes(col.key)}
+            onCheckedChange={() => toggle(col.key)}
+            onSelect={(e) => e.preventDefault()}
+          >
+            {col.label}
+            {col.pinned && <span className="ml-auto text-xs text-muted-foreground">Frozen</span>}
+          </DropdownMenuCheckboxItem>
+        ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => onChange(DEFAULT_HIDDEN)}>
+          <RotateCcw /> Default columns
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+// ── Filter bar fields ────────────────────────────────────────────────────────
+const withAll = (values) => [{ value: "", label: "All" }, ...values.map((v) => ({ value: v, label: v }))];
 
 // ── Page ─────────────────────────────────────────────────────────────────────
 const Complaints = () => {
@@ -214,12 +608,11 @@ const Complaints = () => {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
 
-  const [search, setSearch] = useState("");
-  const [status, setStatus] = useState(() => (STATUSES.includes(searchParams.get("status")) ? searchParams.get("status") : ""));
-  const [priority, setPriority] = useState("");
-  const [category, setCategory] = useState("");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
+  const [filters, setFilters] = useState(() => ({
+    ...EMPTY_FILTERS,
+    status: STATUSES.includes(searchParams.get("status")) ? searchParams.get("status") : "",
+  }));
+  const [hiddenColumns, setHiddenColumns] = useState(loadHiddenColumns);
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
@@ -249,7 +642,11 @@ const Complaints = () => {
 
   useEffect(() => {
     setPage(1);
-  }, [search, status, priority, category, dateFrom, dateTo, pageSize]);
+  }, [filters, pageSize]);
+
+  useEffect(() => {
+    localStorage.setItem(COLUMNS_KEY, JSON.stringify({ hidden: hiddenColumns, known: COLUMNS.map((col) => col.key) }));
+  }, [hiddenColumns]);
 
   const openComplaint = openId ? complaints.find((c) => c._id === openId) : null;
 
@@ -262,44 +659,69 @@ const Complaints = () => {
 
   const setOpen = (id) => setSearchParams(id ? { id } : {}, { replace: true });
 
-  const categories = useMemo(
-    () => [...new Set(complaints.map((c) => c.category).filter(Boolean))].sort(),
-    [complaints]
-  );
+  /** Set one filter. A new category clears the sub-category; a new state clears the city. */
+  const setFilter = useCallback((key, value) => {
+    setFilters((prev) => {
+      const next = { ...prev, [key]: value };
+      if (key === "category" && value !== prev.category) next.subCategory = "";
+      if (key === "state" && value !== prev.state) next.city = "";
+      return next;
+    });
+  }, []);
+  const toggleFilter = (key, value) => setFilter(key, filters[key] === value ? "" : value);
+  const resetFilters = () => setFilters(EMPTY_FILTERS);
+  const activeCount = countActiveFilters(filters);
+
+  // Filter choices come from the complaints themselves. Sub-categories follow the chosen
+  // category, cities the chosen state.
+  const options = useMemo(() => {
+    const inCategory = filters.category ? complaints.filter((c) => c.category === filters.category) : complaints;
+    const inState = filters.state ? complaints.filter((c) => c.state === filters.state) : complaints;
+    return {
+      categories: withAll(distinct(complaints, (c) => c.category)),
+      subCategories: withAll(distinct(inCategory, (c) => c.subCategory)),
+      states: withAll(distinct(complaints, (c) => c.state)),
+      cities: withAll(distinct(inState, (c) => c.city)),
+      // "" = all, "none" = unassigned, otherwise an officer id. Inactive officers are listed
+      // too because they can still hold complaints.
+      officers: [
+        { value: "", label: "All" },
+        { value: "none", label: "Unassigned" },
+        ...[...officers].sort((a, b) => (a.name || "").localeCompare(b.name || "")).map((o) => ({ value: o._id, label: officerLabel(o) })),
+      ],
+    };
+  }, [complaints, officers, filters.category, filters.state]);
+
+  // Counts over all complaints (not the filtered list), for the cards, tabs and chips.
+  const counts = useMemo(() => {
+    const now = Date.now();
+    const today = new Date().toDateString();
+    const n = { all: complaints.length, status: {}, age: {}, today: 0, high: 0, unassigned: 0, media: 0, noNotes: 0 };
+    complaints.forEach((c) => {
+      n.status[c.status] = (n.status[c.status] || 0) + 1;
+      const band = ageBandOf(c, now);
+      if (band) n.age[band] = (n.age[band] || 0) + 1;
+      if (c.createdAt && new Date(c.createdAt).toDateString() === today) n.today += 1;
+      if (c.priority === "High") n.high += 1;
+      if (!c.assignedOfficer) n.unassigned += 1;
+      if (hasMedia(c)) n.media += 1;
+      if (hasNoNotes(c)) n.noNotes += 1;
+    });
+    return n;
+  }, [complaints]);
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const from = dateFrom ? new Date(dateFrom) : null;
-    const to = dateTo ? new Date(`${dateTo}T23:59:59`) : null;
-    return complaints.filter((c) => {
-      if (q) {
-        const haystack = [c.registrationNumber, c.category, c.subCategory, c.description, c.userId?.name, c.userId?.email, c.city, c.pincode]
-          .filter(Boolean)
-          .join(" ")
-          .toLowerCase();
-        if (!haystack.includes(q)) return false;
-      }
-      if (status && c.status !== status) return false;
-      if (priority && c.priority !== priority) return false;
-      if (category && c.category !== category) return false;
-      const created = new Date(c.createdAt);
-      if (from && created < from) return false;
-      if (to && created > to) return false;
-      return true;
-    });
-  }, [complaints, search, status, priority, category, dateFrom, dateTo]);
+    const now = Date.now();
+    return complaints.filter((c) => matchesFilters(c, filters, now));
+  }, [complaints, filters]);
 
   const { rows, pageCount, page: currentPage } = paginate(filtered, page, pageSize);
-  const filtersActive = search || status || priority || category || dateFrom || dateTo;
 
-  const resetFilters = () => {
-    setSearch("");
-    setStatus("");
-    setPriority("");
-    setCategory("");
-    setDateFrom("");
-    setDateTo("");
-  };
+  // Columns
+  const shownColumns = COLUMNS.filter((col) => !hiddenColumns.includes(col.key));
+  const pins = rightPins(!hiddenColumns.includes("status"), !hiddenColumns.includes("note"));
+  const columnClass = (key) => pins[key];
+  const columnCount = 2 + shownColumns.length;
 
   // Selection
   const pageIds = rows.map((c) => c._id);
@@ -354,101 +776,143 @@ const Complaints = () => {
   const exportCsv = () => {
     downloadCsv(
       `complaints-${new Date().toISOString().slice(0, 10)}.csv`,
-      ["Reg. no.", "Category", "Sub category", "Priority", "Status", "Complainant", "Email", "City", "State", "Pincode",
-        "Assigned officer", "Filed", "Description", "Photo links", "Video links"],
+      ["Reg. no.", "Category", "Sub category", "Priority", "Status", "Complainant", "Email", "Mobile", "Address", "City", "State",
+        "Pincode", "Assigned officer", "Filed", "Resolved", "Description", "Photo links", "Video links"],
       filtered.map((c) => [
-        c.registrationNumber, c.category, c.subCategory, c.priority, c.status, c.userId?.name, c.userId?.email,
-        c.city, c.state, c.pincode, c.assignedOfficer?.name, formatDate(c.createdAt), c.description,
+        c.registrationNumber, c.category, c.subCategory, c.priority, c.status, c.userId?.name, c.userId?.email, c.userId?.mobile,
+        [c.addressLine1, c.addressLine2].filter(Boolean).join(", "), c.city, c.state, c.pincode, c.assignedOfficer?.name,
+        formatDate(c.createdAt), isDone(c) && c.resolvedAt ? formatDate(c.resolvedAt) : "", c.description,
         (c.images || []).join(" "), (c.videos || []).join(" "),
       ])
     );
   };
 
+  const first = loading && complaints.length === 0;
+  const subtitle = first
+    ? "Loading complaints…"
+    : `${plural(counts.all, "complaint")} · ${formatNumber(counts.today)} filed today · ${formatNumber(counts.age["7d"] || 0)} waiting 7+ days`;
+
   return (
-    <div className="grid gap-6">
-      <PageHeader title="Complaints" description="Review complaints, assign officers and update their status.">
-        <Button variant="outline" onClick={load} disabled={loading}>
+    <div className="grid gap-5">
+      <PageHeader icon={MessageSquareWarning} title="Complaints" description={subtitle}>
+        <div className="relative w-full sm:w-72 xl:w-80">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={filters.search}
+            onChange={(e) => setFilter("search", e.target.value)}
+            placeholder="Search reg. no., citizen, mobile or city…"
+            aria-label="Search complaints"
+            className="h-9 rounded-xl bg-card pl-9"
+          />
+        </div>
+        <Button variant="outline" className="h-9 rounded-xl" onClick={load} disabled={loading}>
           <RefreshCw className={cn(loading && "animate-spin")} />
           Refresh
         </Button>
-        <Button variant="outline" onClick={exportCsv} disabled={loading || filtered.length === 0}>
-          <Download />
-          Export CSV
-        </Button>
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="icon" className="size-9 rounded-xl" aria-label="More actions">
+              <EllipsisVertical />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuItem onSelect={exportCsv} disabled={loading || filtered.length === 0}>
+              <Download /> Export CSV ({formatNumber(filtered.length)})
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </PageHeader>
 
-      {/* Filters */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full sm:w-64">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search reg. no., citizen, city…"
-            aria-label="Search complaints"
-            className="pl-8"
+      {/* Status cards + waiting time */}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
+        {STATUSES.map((s) => (
+          <StatusStat
+            key={s}
+            status={s}
+            count={counts.status[s] || 0}
+            total={counts.all}
+            active={filters.status === s}
+            loading={first}
+            onClick={() => toggleFilter("status", s)}
           />
-        </div>
-        <Combobox
-          aria-label="Status"
-          value={status}
-          onChange={setStatus}
-          options={[{ value: "", label: "All statuses" }, ...statusOptions]}
-          className="w-[9.5rem]"
-        />
-        <Combobox
-          aria-label="Priority"
-          value={priority}
-          onChange={setPriority}
-          options={[{ value: "", label: "All priorities" }, ...PRIORITIES.map((p) => ({ value: p, label: p }))]}
-          className="w-[9.5rem]"
-        />
-        <Combobox
-          aria-label="Category"
-          value={category}
-          onChange={setCategory}
-          options={[{ value: "", label: "All categories" }, ...categories.map((c) => ({ value: c, label: c }))]}
-          className="w-[12rem]"
-          contentClassName="w-64"
-        />
-        <div className="flex items-center gap-1.5">
-          <Input type="date" aria-label="Filed from" value={dateFrom} max={dateTo || undefined} onChange={(e) => setDateFrom(e.target.value)} className="w-[9.5rem]" />
-          <span className="text-sm text-muted-foreground">to</span>
-          <Input type="date" aria-label="Filed until" value={dateTo} min={dateFrom || undefined} onChange={(e) => setDateTo(e.target.value)} className="w-[9.5rem]" />
-        </div>
-        {filtersActive && (
-          <Button variant="ghost" onClick={resetFilters}>
-            Reset
-            <X />
-          </Button>
-        )}
+        ))}
+        <WaitingCard counts={counts.age} active={filters.age} onSelect={(v) => setFilter("age", v)} loading={first} />
       </div>
 
-      {/* Bulk actions */}
-      {selected.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2">
-          <span className="text-sm font-medium">{plural(selected.length, "complaint")} selected</span>
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            <Combobox
-              aria-label="New status for selected complaints"
-              value={bulkStatus}
-              onChange={setBulkStatus}
-              options={statusOptions}
-              placeholder="Set status…"
-              className="h-8 w-[9.5rem]"
-            />
-            <Button size="sm" onClick={applyBulkStatus} disabled={!bulkStatus || bulkSaving}>
-              {bulkSaving && <Spinner />}
-              Apply
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setSelected([])}>
-              Clear selection
-            </Button>
-          </div>
+      {/* Status tabs + quick filters + columns */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Tabs value={filters.status || "all"} onValueChange={(v) => setFilter("status", v === "all" ? "" : v)}>
+          <TabsList aria-label="Status" className="h-auto flex-wrap justify-start">
+            {[["all", "All", counts.all], ...STATUSES.map((s) => [s, s, counts.status[s] || 0])].map(([value, label, n]) => (
+              <TabsTrigger key={value} value={value}>
+                {label}
+                <span className="tabular-nums text-muted-foreground group-data-[state=active]:text-primary">{first ? "" : formatNumber(n)}</span>
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+        <div className="flex flex-wrap items-center gap-2">
+          <QuickChip icon={Flag} tone="red" label="High priority" count={counts.high} active={filters.priority === "High"}
+            onClick={() => toggleFilter("priority", "High")} />
+          <QuickChip icon={UserX} tone="amber" label="Unassigned" count={counts.unassigned} active={filters.officer === "none"}
+            onClick={() => toggleFilter("officer", "none")} />
+          <QuickChip icon={Camera} tone="blue" label="Has media" count={counts.media} active={filters.media === "any"}
+            onClick={() => toggleFilter("media", "any")} />
+          <QuickChip icon={MessageSquareDashed} tone="violet" label="No notes" count={counts.noNotes} active={filters.notes === "none"}
+            onClick={() => toggleFilter("notes", "none")} />
+          <ColumnsMenu hidden={hiddenColumns} onChange={setHiddenColumns} />
         </div>
-      )}
+      </div>
 
       <Card className="overflow-hidden">
+        <FilterBar onReset={resetFilters} activeCount={activeCount} matchCount={filtered.length} noun="complaint">
+          <FilterDateRange
+            id="cf-filed"
+            label="Filed between"
+            from={filters.filedFrom}
+            to={filters.filedTo}
+            onFromChange={(v) => setFilter("filedFrom", v)}
+            onToChange={(v) => setFilter("filedTo", v)}
+          />
+          <FilterSelect id="cf-priority" label="Priority" icon={Flag}
+            value={filters.priority} onChange={(v) => setFilter("priority", v)} options={withAll(PRIORITIES)} />
+          <FilterSelect id="cf-category" label="Category" icon={Shapes} contentClassName="w-64"
+            value={filters.category} onChange={(v) => setFilter("category", v)} options={options.categories} />
+          <FilterSelect id="cf-subcategory" label="Sub-category" icon={ListTree} contentClassName="w-64"
+            value={filters.subCategory} onChange={(v) => setFilter("subCategory", v)} options={options.subCategories} />
+          <FilterSelect id="cf-officer" label="Officer" icon={UserRound} contentClassName="w-72"
+            value={filters.officer} onChange={(v) => setFilter("officer", v)} options={options.officers}
+            searchPlaceholder="Search officers…" emptyText="No officers found." />
+          <FilterSelect id="cf-state" label="State" icon={MapIcon} contentClassName="w-56"
+            value={filters.state} onChange={(v) => setFilter("state", v)} options={options.states} />
+          <FilterSelect id="cf-city" label="City" icon={Building} contentClassName="w-56"
+            value={filters.city} onChange={(v) => setFilter("city", v)} options={options.cities} />
+        </FilterBar>
+
+        {/* Bulk actions */}
+        {selected.length > 0 && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-primary/5 px-4 py-2">
+            <span className="text-sm font-medium">{plural(selected.length, "complaint")} selected</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <Combobox
+                aria-label="New status for selected complaints"
+                value={bulkStatus}
+                onChange={setBulkStatus}
+                options={statusOptions}
+                placeholder="Set status…"
+                className="h-8 w-[9.5rem]"
+              />
+              <Button size="sm" onClick={applyBulkStatus} disabled={!bulkStatus || bulkSaving}>
+                {bulkSaving && <Spinner />}
+                Apply
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setSelected([])}>
+                Clear selection
+              </Button>
+            </div>
+          </div>
+        )}
+
         {loadError ? (
           <EmptyState icon={Inbox} title="Couldn't load complaints" description={loadError}>
             <Button variant="outline" className="mt-2" onClick={load}>Try again</Button>
@@ -456,40 +920,44 @@ const Complaints = () => {
         ) : (
           <Table>
             <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead className="pl-4">
+              <TableRow plain>
+                <TableHead className={PIN_LEFT.select}>
                   <Checkbox checked={headerChecked} onCheckedChange={toggleAll} aria-label="Select all on this page" disabled={rows.length === 0} />
                 </TableHead>
-                <TableHead>Complaint</TableHead>
-                <TableHead>Complainant</TableHead>
-                <TableHead>City</TableHead>
-                <TableHead>Media</TableHead>
-                <TableHead>Priority</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Officer</TableHead>
-                <TableHead>Filed</TableHead>
-                <TableHead className="w-12"><span className="sr-only">Actions</span></TableHead>
+                <TableHead className={PIN_LEFT.complaint}>Complaint</TableHead>
+                {shownColumns.map((col) => (
+                  <TableHead key={col.key} className={columnClass(col.key)}>{col.label}</TableHead>
+                ))}
               </TableRow>
             </TableHeader>
             <TableBody>
-              {loading && complaints.length === 0 ? (
+              {first ? (
                 Array.from({ length: 8 }, (_, i) => (
-                  <TableRow key={i} className="hover:bg-transparent">
-                    {Array.from({ length: 10 }, (__, j) => (
-                      <TableCell key={j} className={j === 0 ? "pl-4" : undefined}>
-                        <Skeleton className={cn("h-4", j === 0 ? "w-4" : j === 1 ? "w-36" : "w-20")} />
-                      </TableCell>
+                  <TableRow key={i} plain>
+                    <TableCell className={PIN_LEFT.select}><Skeleton className="size-4" /></TableCell>
+                    <TableCell className={PIN_LEFT.complaint}>
+                      <div className="flex items-center gap-3">
+                        <Skeleton className="h-5 w-16" />
+                        <div className="grid w-56 gap-2">
+                          <Skeleton className="h-4 w-40" />
+                          <Skeleton className="h-3 w-28" />
+                          <Skeleton className="h-3 w-24" />
+                        </div>
+                      </div>
+                    </TableCell>
+                    {shownColumns.map((col) => (
+                      <TableCell key={col.key} className={columnClass(col.key)}><Skeleton className="h-4 w-20" /></TableCell>
                     ))}
                   </TableRow>
                 ))
               ) : rows.length === 0 ? (
-                <TableRow className="hover:bg-transparent">
-                  <TableCell colSpan={10} className="p-0">
+                <TableRow plain>
+                  <TableCell colSpan={columnCount} className="p-0">
                     {complaints.length === 0 ? (
                       <EmptyState icon={Inbox} title="No complaints yet" description="Complaints filed by citizens will show up here." />
                     ) : (
                       <EmptyState icon={Search} title="No complaints match these filters">
-                        <Button variant="outline" className="mt-2" onClick={resetFilters}>Reset filters</Button>
+                        <Button variant="outline" className="mt-2" onClick={resetFilters}>Clear filters</Button>
                       </EmptyState>
                     )}
                   </TableCell>
@@ -502,43 +970,15 @@ const Complaints = () => {
                     onClick={() => setOpen(c._id)}
                     className={cn("cursor-pointer", loading && "opacity-60")}
                   >
-                    <TableCell className="pl-4" onClick={(e) => e.stopPropagation()}>
+                    <TableCell className={PIN_LEFT.select} onClick={(e) => e.stopPropagation()}>
                       <Checkbox checked={selected.includes(c._id)} onCheckedChange={() => toggleOne(c._id)} aria-label={`Select ${c.registrationNumber}`} />
                     </TableCell>
-                    <TableCell className="max-w-[16rem]">
-                      <div className="font-mono text-xs font-medium">{c.registrationNumber}</div>
-                      <div className="truncate text-muted-foreground" title={`${c.category} · ${c.subCategory}`}>
-                        {c.category}
-                        {c.subCategory && ` · ${c.subCategory}`}
-                      </div>
+                    <TableCell className={PIN_LEFT.complaint}>
+                      <ComplaintCell complaint={c} />
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">{c.userId?.name || <span className="text-muted-foreground">—</span>}</TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground">{c.city || "—"}</TableCell>
-                    <TableCell><MediaCount images={c.images} videos={c.videos} /></TableCell>
-                    <TableCell><PriorityLabel priority={c.priority} /></TableCell>
-                    <TableCell><StatusBadge status={c.status} /></TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      {c.assignedOfficer?.name || <span className="text-muted-foreground">Unassigned</span>}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground">{formatDate(c.createdAt)}</TableCell>
-                    <TableCell onClick={(e) => e.stopPropagation()}>
-                      <DropdownMenu modal={false}>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${c.registrationNumber}`}>
-                            <Ellipsis />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-40">
-                          <DropdownMenuItem onSelect={() => setOpen(c._id)}>
-                            <Eye /> View details
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem destructive onSelect={() => setDeleteTarget(c)}>
-                            <Trash2 /> Delete
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </TableCell>
+                    {shownColumns.map((col) => (
+                      <TableCell key={col.key} className={columnClass(col.key)}>{col.cell(c)}</TableCell>
+                    ))}
                   </TableRow>
                 ))
               )}
@@ -566,6 +1006,7 @@ const Complaints = () => {
           officers={officers}
           onClose={() => setOpen(null)}
           onSaved={handleSaved}
+          onDelete={() => setDeleteTarget(openComplaint)}
         />
       )}
 
