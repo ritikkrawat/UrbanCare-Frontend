@@ -23,13 +23,13 @@ import {
 // Frozen columns on xl screens and wider (user on the left; account + actions on the right).
 // Fixed right-hand widths so the offsets add up: actions 3rem → account sits 3rem from the edge.
 const PIN = {
-  user: "border-r pl-4 xl:sticky xl:left-0 xl:z-10",
-  account: "w-[7rem] border-l xl:sticky xl:right-12 xl:z-10",
+  user: "border-r border-r-glass-rule pl-4 xl:sticky xl:left-0 xl:z-10 xl:border-r-0 xl:shadow-[inset_-1px_0_0_var(--glass-rule),6px_0_8px_-6px_rgba(28,25,23,0.16)]",
+  account: "w-[7rem] border-l border-l-glass-rule xl:sticky xl:right-12 xl:z-10 xl:border-l-0 xl:shadow-[inset_1px_0_0_var(--glass-rule),-6px_0_8px_-6px_rgba(28,25,23,0.16)]",
   actions: "w-12 px-2 xl:sticky xl:right-0 xl:z-10",
 };
 
 function AccountBadge({ banned }) {
-  return banned ? <Badge variant="destructive">Banned</Badge> : <Badge variant="secondary">Active</Badge>;
+  return banned ? <Badge variant="destructive">Banned</Badge> : <Badge variant="success">Active</Badge>;
 }
 
 function Info({ label, children }) {
@@ -87,7 +87,7 @@ function UserSheet({ user, onClose }) {
             ) : complaints.length === 0 ? (
               <p className="text-sm text-muted-foreground">This user hasn't filed any complaints.</p>
             ) : (
-              <ul className="divide-y rounded-md border">
+              <ul className="glass-field divide-y divide-glass-rule rounded-lg border">
                 {complaints.map((c) => (
                   <li key={c._id}>
                     <Link
@@ -192,9 +192,9 @@ const Users = () => {
   };
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-4">
       <PageHeader icon={UsersIcon} title="Users" description="Citizens registered on UrbanCare.">
-        <Button variant="outline" onClick={load} disabled={loading}>
+        <Button variant="glass" className="px-3" onClick={load} disabled={loading}>
           <RefreshCw className={cn(loading && "animate-spin")} />
           Refresh
         </Button>
@@ -213,7 +213,7 @@ const Users = () => {
                 {[["all", "All"], ["active", "Active"], ["banned", "Banned"]].map(([value, label]) => (
                   <TabsTrigger key={value} value={value} className={filterTabsTriggerClass}>
                     {label}
-                    <span className="tabular-nums text-muted-foreground group-data-[state=active]:text-primary">{loading && !users.length ? "" : formatNumber(counts[value])}</span>
+                    <span className="tabular-nums text-ink-faint group-data-[state=active]:text-brand-strong">{loading && !users.length ? "" : formatNumber(counts[value])}</span>
                   </TabsTrigger>
                 ))}
               </TabsList>
@@ -325,18 +325,17 @@ const Users = () => {
             </TableBody>
           </Table>
         )}
+        {!loadError && (
+          <TablePagination
+            page={currentPage}
+            pageCount={pageCount}
+            onPageChange={setPage}
+            pageSize={pageSize}
+            onPageSizeChange={setPageSize}
+            total={filtered.length}
+          />
+        )}
       </Card>
-
-      {!loadError && (
-        <TablePagination
-          page={currentPage}
-          pageCount={pageCount}
-          onPageChange={setPage}
-          pageSize={pageSize}
-          onPageSizeChange={setPageSize}
-          total={filtered.length}
-        />
-      )}
 
       {viewTarget && <UserSheet key={viewTarget._id} user={viewTarget} onClose={() => setViewTarget(null)} />}
 

@@ -5,15 +5,19 @@ import { cn } from "../../lib/utils";
 import { initials } from "../../lib/format";
 
 // ── Badge ────────────────────────────────────────────────────────────────────
+// A word on its wash, as the CRM's pills: 12px semibold, fully round.
 const badgeVariants = cva(
-  "inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-medium transition-colors",
+  "inline-flex h-5 w-fit shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full px-2 text-chip font-semibold [&>svg]:size-3",
   {
     variants: {
       variant: {
-        default: "border-transparent bg-primary text-primary-foreground",
-        secondary: "border-transparent bg-secondary text-secondary-foreground",
-        destructive: "border-transparent bg-destructive/10 text-destructive",
-        outline: "text-foreground",
+        default: "bg-primary text-primary-foreground",
+        secondary: "bg-pill-none text-pill-none-fg",
+        destructive: "bg-pill-high text-pill-high-fg",
+        success: "bg-pill-resolved text-pill-resolved-fg",
+        warning: "bg-pill-medium text-pill-medium-fg",
+        brand: "bg-brand-wash text-brand-strong",
+        outline: "border border-border text-foreground",
       },
     },
     defaultVariants: { variant: "default" },
@@ -26,7 +30,7 @@ export function Badge({ className, variant, ...props }) {
 
 // ── Skeleton ─────────────────────────────────────────────────────────────────
 export function Skeleton({ className, ...props }) {
-  return <div className={cn("animate-pulse rounded-md bg-muted", className)} {...props} />;
+  return <div className={cn("animate-pulse rounded-md bg-border-soft", className)} {...props} />;
 }
 
 // ── Separator ────────────────────────────────────────────────────────────────
@@ -40,33 +44,27 @@ export function Separator({ className, orientation = "horizontal", ...props }) {
   );
 }
 
-// ── Avatar (initials, colour picked from the name so a person keeps their colour) ──
-const AVATAR_COLORS = [
-  "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300",
-  "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300",
-  "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300",
-  "bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300",
-  "bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300",
-  "bg-cyan-100 text-cyan-800 dark:bg-cyan-500/20 dark:text-cyan-300",
-  "bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-300",
-  "bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300",
-];
+// ── Avatar ───────────────────────────────────────────────────────────────────
+// Initials on one of the CRM's six soft tints, picked from the name, so a person keeps their
+// colour everywhere. Never red or yellow — those mean an alert.
+const TINTS = 6;
 
-const colorFor = (name = "") => {
+const tintFor = (name = "") => {
   let h = 0;
-  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
-  return AVATAR_COLORS[h % AVATAR_COLORS.length];
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return (h % TINTS) + 1;
 };
 
-export function Avatar({ name, className }) {
+export function Avatar({ name, className, style }) {
+  const t = tintFor(name);
   return (
     <span
       aria-hidden="true"
       className={cn(
-        "flex size-8 shrink-0 select-none items-center justify-center rounded-full text-xs font-semibold",
-        colorFor(name),
+        "flex size-8 shrink-0 select-none items-center justify-center rounded-full text-[11px] font-bold",
         className
       )}
+      style={{ background: `var(--tint-${t}-bg)`, color: `var(--tint-${t}-fg)`, ...style }}
     >
       {initials(name)}
     </span>
@@ -79,15 +77,15 @@ export function Alert({ className, variant = "default", title, children, icon: I
     <div
       role="alert"
       className={cn(
-        "flex gap-3 rounded-lg border px-4 py-3 text-sm",
-        variant === "destructive" ? "border-destructive/50 text-destructive" : "bg-muted/40",
+        "flex gap-3 rounded-lg px-4 py-3 text-body",
+        variant === "destructive" ? "bg-pill-high text-pill-high-fg" : "glass-field border",
         className
       )}
     >
       <Icon className="mt-0.5 size-4 shrink-0" />
       <div className="grid gap-1">
-        {title && <div className="font-medium leading-none">{title}</div>}
-        {children && <div className={cn(variant === "destructive" ? "text-destructive/90" : "text-muted-foreground")}>{children}</div>}
+        {title && <div className="font-semibold leading-none">{title}</div>}
+        {children && <div className={cn(variant === "destructive" ? "opacity-90" : "text-muted-foreground")}>{children}</div>}
       </div>
     </div>
   );

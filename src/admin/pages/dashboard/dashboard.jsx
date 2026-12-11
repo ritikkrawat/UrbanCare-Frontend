@@ -1,15 +1,24 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, CircleCheck, Clock, Inbox, LayoutDashboard, MessageSquareWarning, RefreshCw, TriangleAlert, Users } from "lucide-react";
+import {
+  ArrowRight, CircleCheck, Clock, History, Inbox, LayoutDashboard, MessageSquareWarning, RefreshCw, Shapes, TriangleAlert, UserPlus, Users,
+} from "lucide-react";
 import { api, session } from "../../lib/api";
 import { cn } from "../../lib/utils";
 import { formatDate, formatNumber, plural, timeAgo } from "../../lib/format";
 import { Button } from "../../components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
+import { Card, CardContent, CardHead } from "../../components/ui/card";
 import { Avatar, Skeleton } from "../../components/ui/misc";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
 import { Alert } from "../../components/ui/misc";
 import { EmptyState, PageHeader, PriorityLabel, StatCard, StatusBadge } from "../../components/shared";
+
+/** "View all →": a text link in the link orange, at the right of a card's title row. */
+const ViewAll = ({ to }) => (
+  <Link to={to} className="inline-flex items-center gap-1 rounded-md px-1 text-chip font-semibold text-link hover:underline">
+    View all <ArrowRight className="size-3.5" />
+  </Link>
+);
 
 /** Ranked horizontal bars, one hue, value at the tip (largest first). */
 function CategoryBars({ data }) {
@@ -18,9 +27,9 @@ function CategoryBars({ data }) {
     <ul className="grid gap-3.5">
       {data.map((d) => (
         <li key={d.name} className="grid gap-1.5">
-          <div className="flex items-baseline justify-between gap-3 text-sm">
+          <div className="flex items-baseline justify-between gap-3 text-body">
             <span className="truncate">{d.name}</span>
-            <span className="tabular-nums font-medium">{formatNumber(d.count)}</span>
+            <span className="font-semibold tabular-nums">{formatNumber(d.count)}</span>
           </div>
           <div className="h-2 rounded-r bg-chart-1/10">
             <div className="h-2 rounded-r bg-chart-1 transition-[width] duration-500" style={{ width: `${(d.count / max) * 100}%` }} />
@@ -71,9 +80,9 @@ const Dashboard = () => {
   const showStatus = (status) => navigate(`/admin/complaints?status=${encodeURIComponent(status)}`);
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-4">
       <PageHeader icon={LayoutDashboard} title={`${greeting}, ${session.name()}`} description="Here is what is happening with complaints across UrbanCare.">
-        <Button variant="outline" onClick={load} disabled={loading}>
+        <Button variant="glass" className="px-3" onClick={load} disabled={loading}>
           <RefreshCw className={cn(loading && "animate-spin")} />
           Refresh
         </Button>
@@ -89,7 +98,7 @@ const Dashboard = () => {
         <StatCard
           label="Total complaints"
           icon={MessageSquareWarning}
-          tone="blue"
+          tone="chip"
           onClick={() => navigate("/admin/complaints")}
           value={formatNumber(s.total)}
           note={`${formatNumber(s.todayNew)} filed today`}
@@ -98,7 +107,7 @@ const Dashboard = () => {
         <StatCard
           label="Pending"
           icon={Clock}
-          tone="amber"
+          tone="pending"
           onClick={() => showStatus("Pending")}
           value={formatNumber(s.pending)}
           note="Not yet picked up"
@@ -107,7 +116,7 @@ const Dashboard = () => {
         <StatCard
           label="In progress"
           icon={TriangleAlert}
-          tone="sky"
+          tone="progress"
           onClick={() => showStatus("In Progress")}
           value={formatNumber(s.inProgress)}
           note={`${plural(s.highPriority || 0, "high-priority complaint")} open`}
@@ -116,7 +125,7 @@ const Dashboard = () => {
         <StatCard
           label="Resolved or closed"
           icon={CircleCheck}
-          tone="emerald"
+          tone="resolved"
           onClick={() => showStatus("Resolved")}
           value={formatNumber(s.resolved)}
           note={`${formatNumber(s.todayResolved)} today`}
@@ -126,20 +135,15 @@ const Dashboard = () => {
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <CardHeader className="flex-row items-center justify-between gap-4 space-y-0 pb-3">
-            <div className="grid gap-1">
-              <CardTitle>Recent complaints</CardTitle>
-              <CardDescription>The latest complaints filed by citizens.</CardDescription>
-            </div>
-            <Button variant="outline" size="sm" asChild>
-              <Link to="/admin/complaints">
-                View all <ArrowRight />
-              </Link>
-            </Button>
-          </CardHeader>
-          <CardContent className="px-0 pb-2">
+          <CardHead
+            icon={History}
+            title="Recent complaints"
+            note="The latest complaints filed by citizens."
+            action={<ViewAll to="/admin/complaints" />}
+          />
+          <CardContent className="px-0 pb-1.5">
             {first ? (
-              <div className="grid gap-3 px-6 pb-4">
+              <div className="grid gap-3 px-4 pb-4">
                 {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-8" />)}
               </div>
             ) : (data?.recent.length ?? 0) === 0 ? (
@@ -148,16 +152,16 @@ const Dashboard = () => {
               <Table>
                 <TableHeader>
                   <TableRow plain>
-                    <TableHead className="pl-6">Complaint</TableHead>
+                    <TableHead className="pl-4">Complaint</TableHead>
                     <TableHead>Priority</TableHead>
                     <TableHead>Status</TableHead>
-                    <TableHead className="pr-6 text-right">Filed</TableHead>
+                    <TableHead className="pr-4 text-right">Filed</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {data.recent.slice(0, 8).map((c) => (
                     <TableRow key={c._id} className="cursor-pointer" onClick={() => navigate(`/admin/complaints?id=${c._id}`)}>
-                      <TableCell className="pl-6">
+                      <TableCell className="pl-4">
                         <Link
                           to={`/admin/complaints?id=${c._id}`}
                           className="font-mono text-xs font-medium hover:underline"
@@ -169,7 +173,7 @@ const Dashboard = () => {
                       </TableCell>
                       <TableCell><PriorityLabel priority={c.priority} /></TableCell>
                       <TableCell><StatusBadge status={c.status} /></TableCell>
-                      <TableCell className="whitespace-nowrap pr-6 text-right text-muted-foreground">{formatDate(c.createdAt)}</TableCell>
+                      <TableCell className="whitespace-nowrap pr-4 text-right tabular-nums text-muted-foreground">{formatDate(c.createdAt)}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -179,17 +183,14 @@ const Dashboard = () => {
         </Card>
 
         <Card>
-          <CardHeader className="pb-4">
-            <CardTitle>Complaints by category</CardTitle>
-            <CardDescription>All complaints, most common first.</CardDescription>
-          </CardHeader>
+          <CardHead icon={Shapes} title="Complaints by category" note="All complaints, most common first." />
           <CardContent>
             {first ? (
               <div className="grid gap-4">
                 {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-7" />)}
               </div>
             ) : (data?.categories.length ?? 0) === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">No complaints yet.</p>
+              <p className="py-6 text-center text-body text-muted-foreground">No complaints yet.</p>
             ) : (
               <CategoryBars data={data.categories.slice(0, 8)} />
             )}
@@ -198,19 +199,12 @@ const Dashboard = () => {
       </div>
 
       <Card>
-        <CardHeader className="flex-row items-center justify-between gap-4 space-y-0 pb-3">
-          <div className="grid gap-1">
-            <CardTitle>New users</CardTitle>
-            <CardDescription>
-              {first ? "Loading…" : `${plural(s.totalUsers || 0, "registered citizen")} in total.`}
-            </CardDescription>
-          </div>
-          <Button variant="outline" size="sm" asChild>
-            <Link to="/admin/users">
-              View all <ArrowRight />
-            </Link>
-          </Button>
-        </CardHeader>
+        <CardHead
+          icon={UserPlus}
+          title="New users"
+          note={first ? "Loading…" : `${plural(s.totalUsers || 0, "registered citizen")} in total.`}
+          action={<ViewAll to="/admin/users" />}
+        />
         <CardContent>
           {first ? (
             <div className="grid gap-3">
@@ -224,13 +218,13 @@ const Dashboard = () => {
                 <li key={u._id} className="flex items-center gap-3">
                   <Avatar name={u.name} className="size-9" />
                   <div className="grid min-w-0 flex-1 leading-tight">
-                    <span className="truncate text-sm font-medium">{u.name}</span>
-                    <span className="truncate text-xs text-muted-foreground">
+                    <span className="truncate text-body font-semibold">{u.name}</span>
+                    <span className="truncate text-label text-muted-foreground">
                       {u.email}
                       {(u.city || u.district) && ` · ${u.city || u.district}`}
                     </span>
                   </div>
-                  <span className="shrink-0 text-xs text-muted-foreground" title={formatDate(u.createdAt)}>
+                  <span className="shrink-0 text-label text-ink-faint" title={formatDate(u.createdAt)}>
                     {timeAgo(u.createdAt)}
                   </span>
                 </li>

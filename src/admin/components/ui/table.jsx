@@ -7,10 +7,13 @@ import { cn } from "../../lib/utils";
  * Borders and backgrounds sit on the cells, not the rows (`border-separate`), so a frozen
  * (`sticky`) cell keeps its own background and divider while the other columns scroll under it.
  * Row hover / selected colours are opaque for the same reason (--row-hover, --row-selected).
+ *
+ * Sizes are the CRM's: 13px rows at least 50px high, a 40px header in 11.5px semibold muted text,
+ * sentence case (no capitals), 12px side padding, faint 8% ink dividers.
  */
 export const Table = React.forwardRef(({ className, containerClassName, ...props }, ref) => (
   <div className={cn("relative w-full overflow-auto", containerClassName)}>
-    <table ref={ref} className={cn("w-full caption-bottom border-separate border-spacing-0 text-sm", className)} {...props} />
+    <table ref={ref} className={cn("w-full caption-bottom border-separate border-spacing-0 text-left text-body", className)} {...props} />
   </div>
 ));
 Table.displayName = "Table";
@@ -35,7 +38,7 @@ export const TableHead = React.forwardRef(({ className, ...props }, ref) => (
   <th
     ref={ref}
     className={cn(
-      "h-11 whitespace-nowrap border-b bg-muted px-3 text-left align-middle text-xs font-semibold uppercase tracking-wide text-muted-foreground",
+      "h-10 whitespace-nowrap border-b border-glass-rule bg-row-head px-3 text-left align-middle text-[11.5px] font-semibold text-ink-muted",
       className
     )}
     {...props}
@@ -47,7 +50,7 @@ export const TableCell = React.forwardRef(({ className, ...props }, ref) => (
   <td
     ref={ref}
     className={cn(
-      "border-b bg-card px-3 py-2.5 align-middle transition-colors group-hover/row:bg-row-hover group-data-[state=selected]/row:bg-row-selected",
+      "h-[50px] border-b border-glass-rule bg-card px-3 py-2 align-middle transition-colors group-hover/row:bg-row-hover group-data-[state=selected]/row:bg-row-selected",
       className
     )}
     {...props}
@@ -58,7 +61,7 @@ TableCell.displayName = "TableCell";
 /** One line inside a stacked cell: small icon + muted text, cut with "…" when too long. */
 export function CellLine({ icon: Icon, children, className, title }) {
   return (
-    <span className={cn("flex min-w-0 items-center gap-1.5 text-[12px] leading-4 text-muted-foreground", className)} title={title}>
+    <span className={cn("flex min-w-0 items-center gap-1.5 text-chip leading-4 text-muted-foreground", className)} title={title}>
       {Icon && <Icon aria-hidden="true" className="size-3.5 shrink-0 opacity-75" />}
       <span className="truncate">{children}</span>
     </span>

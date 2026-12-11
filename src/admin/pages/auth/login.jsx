@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Building2, ChartColumn, Eye, EyeOff, Images, LoaderCircle, ShieldCheck } from "lucide-react";
+import { Building2, Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { api, session } from "../../lib/api";
 import { Button } from "../../components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
 import { Field, Input } from "../../components/ui/form-controls";
 import { Alert } from "../../components/ui/misc";
 
@@ -44,116 +43,77 @@ const AdminLogin = () => {
     }
   };
 
+  // The CRM's sign-in page: one card centred on the warm page, the mark and name on top, then the
+  // title. Fields and the button are 40px, a size up from the app's dense 32px.
   return (
-    <div className="grid min-h-screen lg:grid-cols-[1.1fr_1fr]">
-      <div className="relative hidden overflow-hidden bg-sidebar p-10 text-sidebar-foreground lg:flex lg:flex-col">
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 opacity-[0.06] [background-image:linear-gradient(to_right,white_1px,transparent_1px),linear-gradient(to_bottom,white_1px,transparent_1px)] [background-size:44px_44px]"
-        />
-        <div aria-hidden="true" className="absolute -right-32 -top-32 size-[28rem] rounded-full bg-primary/25 blur-3xl" />
-        <div className="relative flex items-center gap-2.5">
-          <div className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-lg shadow-primary/40">
-            <Building2 className="size-5" />
-          </div>
-          <span className="text-lg font-semibold text-white">UrbanCare</span>
+    <main className="flex min-h-dvh items-center justify-center px-4 py-10">
+      <section className="w-full max-w-[400px] rounded-[20px] border border-border/70 bg-white/90 p-8 shadow-[0_1px_2px_rgba(60,45,35,0.05),0_28px_56px_-28px_rgba(60,45,35,0.32)] backdrop-blur-xl sm:p-9 dark:border-glass-line dark:bg-glass-strong dark:shadow-[0_28px_56px_-28px_rgba(0,0,0,0.8)]">
+        <div className="flex items-center gap-2.5">
+          <span aria-hidden="true" className="flex size-[34px] shrink-0 items-center justify-center rounded-[10px] bg-brand-strong text-white">
+            <Building2 className="size-[18px]" strokeWidth={2.1} />
+          </span>
+          <span className="text-[17px] font-bold tracking-tight">UrbanCare</span>
         </div>
-        <div className="relative mt-auto max-w-md">
-          <h1 className="text-3xl font-semibold leading-tight tracking-tight text-white">
-            Every complaint, from report to resolution.
-          </h1>
-          <p className="mt-3 text-base text-sidebar-foreground">
-            Review what citizens report, assign field officers and keep every case moving.
-          </p>
-          <ul className="mt-8 grid gap-3 text-sm">
-            {[
-              [Images, "See the photos and videos citizens attach"],
-              [ShieldCheck, "Assign complaints to officers by department"],
-              [ChartColumn, "Follow trends and resolution times"],
-            ].map(([Icon, text]) => (
-              <li key={text} className="flex items-center gap-3">
-                <span className="flex size-8 items-center justify-center rounded-lg bg-white/10 text-white">
-                  <Icon className="size-4" />
-                </span>
-                {text}
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
+        <header className="mb-6 mt-7">
+          <h1 className="text-[21px] font-semibold leading-tight tracking-tight">Admin sign in</h1>
+          <p className="mt-1.5 text-ink-muted">Enter the admin email and password for this portal.</p>
+        </header>
 
-      <div className="flex flex-col items-center justify-center bg-background px-4 py-10">
-      <div className="w-full max-w-sm">
-        <div className="mb-6 flex items-center justify-center gap-2.5 lg:hidden">
-          <div className="flex size-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
-            <Building2 className="size-4" />
-          </div>
-          <span className="text-lg font-semibold tracking-tight">UrbanCare</span>
-        </div>
+        <form onSubmit={handleSubmit} noValidate className="grid gap-4">
+          {error && <Alert variant="destructive">{error}</Alert>}
 
-        <Card className="shadow-lg shadow-slate-900/5">
-          <CardHeader className="text-center">
-            <CardTitle className="text-xl">Admin sign in</CardTitle>
-            <CardDescription>Enter the admin email and password for this portal.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSubmit} noValidate className="grid gap-4">
-              {error && <Alert variant="destructive">{error}</Alert>}
+          <Field label="Email" htmlFor="admin-email" error={fieldError("email")}>
+            <Input
+              id="admin-email"
+              type="email"
+              autoComplete="username"
+              placeholder="admin@example.com"
+              value={form.email}
+              onChange={update("email")}
+              onBlur={() => setTouched((p) => ({ ...p, email: true }))}
+              aria-invalid={!!fieldError("email")}
+              className="h-10"
+              autoFocus
+            />
+          </Field>
 
-              <Field label="Email" htmlFor="admin-email" error={fieldError("email")}>
-                <Input
-                  id="admin-email"
-                  type="email"
-                  autoComplete="username"
-                  placeholder="admin@example.com"
-                  value={form.email}
-                  onChange={update("email")}
-                  onBlur={() => setTouched((p) => ({ ...p, email: true }))}
-                  aria-invalid={!!fieldError("email")}
-                  autoFocus
-                />
-              </Field>
+          <Field label="Password" htmlFor="admin-password" error={fieldError("password")}>
+            <div className="relative">
+              <Input
+                id="admin-password"
+                type={showPass ? "text" : "password"}
+                autoComplete="current-password"
+                value={form.password}
+                onChange={update("password")}
+                onBlur={() => setTouched((p) => ({ ...p, password: true }))}
+                aria-invalid={!!fieldError("password")}
+                className="h-10 pr-10"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPass((v) => !v)}
+                aria-label={showPass ? "Hide password" : "Show password"}
+                className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-lg text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              >
+                {showPass ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+              </button>
+            </div>
+          </Field>
 
-              <Field label="Password" htmlFor="admin-password" error={fieldError("password")}>
-                <div className="relative">
-                  <Input
-                    id="admin-password"
-                    type={showPass ? "text" : "password"}
-                    autoComplete="current-password"
-                    value={form.password}
-                    onChange={update("password")}
-                    onBlur={() => setTouched((p) => ({ ...p, password: true }))}
-                    aria-invalid={!!fieldError("password")}
-                    className="pr-10"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPass((v) => !v)}
-                    aria-label={showPass ? "Hide password" : "Show password"}
-                    className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                  >
-                    {showPass ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                  </button>
-                </div>
-              </Field>
+          <Button type="submit" className="mt-1 h-10 w-full font-semibold" disabled={loading}>
+            {loading && <LoaderCircle className="animate-spin" />}
+            {loading ? "Signing in…" : "Sign in"}
+          </Button>
+        </form>
 
-              <Button type="submit" className="mt-1 w-full" disabled={loading}>
-                {loading && <LoaderCircle className="animate-spin" />}
-                {loading ? "Signing in…" : "Sign in"}
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-
-        <p className="mt-6 text-center text-sm text-muted-foreground">
+        <p className="mt-6 text-center text-ink-muted">
           Not an admin?{" "}
-          <Link to="/" className="underline underline-offset-4 hover:text-foreground">
+          <Link to="/" className="font-medium text-link underline-offset-4 hover:underline">
             Go to the citizen portal
           </Link>
         </p>
-      </div>
-      </div>
-    </div>
+      </section>
+    </main>
   );
 };
 

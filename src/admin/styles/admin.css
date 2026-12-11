@@ -10,40 +10,129 @@
 @tailwind utilities;
 
 /* ── Theme ─────────────────────────────────────────────────────────────────── */
+/*
+ * Taken from the owner's sales CRM ("calm light" / Aurora Glass): warm stone page with a faint warm
+ * glow, work on frosted paper-coloured glass, no pure white anywhere, burnt orange only for what can
+ * be clicked (buttons, the current page, links, focus). Colours below are the CRM's hex values
+ * written as HSL so Tailwind's opacity modifiers (`bg-primary/10`) keep working.
+ */
 
 .admin-ui {
-  /* Warm cream surfaces, burnt-orange brand. Orange on white is 4.8 : 1 (button text passes AA). */
-  --background: 40 18% 94%;
-  --foreground: 24 10% 10%;
-  --card: 40 25% 98%;
-  --card-foreground: 24 10% 10%;
-  --popover: 0 0% 100%;
-  --popover-foreground: 24 10% 10%;
-  --primary: 19 85% 42%;
+  /* Neutrals: --surface #F5F3EF, --border #DCD8D2, --border-soft #E8E5E0, --ink #23201E … */
+  --canvas: 37.5 15.4% 89.8%;
+  --surface: 40 23.1% 94.9%;
+  --border-soft: 37.5 14.8% 89.4%;
+  --chrome-active: 36 13.9% 85.9%;
+  --ink: 24 7.7% 12.7%;
+  --ink-muted: 25 5.9% 39.6%; /* 5.0 : 1 on a card */
+  --ink-faint: 27.7 5.3% 52.4%; /* 3.1 : 1 — counts, placeholders, empty dashes */
+
+  /* Brand: #F26522 accents and focus, #C4470D filled buttons (white text 4.9 : 1), #F6E4D9 wash */
+  --brand: 19.3 88.9% 54.1%;
+  --brand-strong: 19 87.6% 41%;
+  --brand-wash: 22.8 61.7% 90.8%;
+
+  /* shadcn names, mapped from the tokens above */
+  --background: var(--surface);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --popover: 34.3 20% 93.1%; /* #F1EEEA, the solid twin of --glass-strong */
+  --popover-foreground: var(--ink);
+  --primary: var(--brand-strong);
   --primary-foreground: 0 0% 100%;
-  --secondary: 38 16% 90%;
-  --secondary-foreground: 24 10% 10%;
-  --muted: 40 14% 92%;
-  --muted-foreground: 25 6% 42%;
-  --accent: 24 90% 95%;
-  --accent-foreground: 19 85% 34%;
-  --destructive: 0 72.2% 50.6%;
+  --secondary: var(--border-soft);
+  --secondary-foreground: var(--ink);
+  --muted: var(--border-soft);
+  --muted-foreground: var(--ink-muted);
+  /* Menu and ghost-button hover is neutral grey: orange is for the action, not the hover. */
+  --accent: var(--border-soft);
+  --accent-foreground: var(--ink);
+  --destructive: 0 73.7% 41.8%; /* #B91C1C */
   --destructive-foreground: 0 0% 100%;
-  --border: 36 16% 86%;
-  --input: 36 14% 83%;
-  --ring: 19 85% 42%;
-  --radius: 0.625rem;
+  --destructive-solid: 0 73.7% 41.8%; /* a red button's fill, white text on it */
+  --border: 36 12.5% 84.3%;
+  --input: 36 12.5% 84.3%;
+  --ring: var(--brand);
+  --link: var(--brand-strong); /* text links, the page-title icon, section-card icons */
 
-  /* Light sidebar, a shade off the page. */
-  --sidebar: 40 20% 96.5%;
-  --sidebar-foreground: 24 10% 18%;
-  --sidebar-muted: 25 6% 46%;
-  --sidebar-accent: 38 16% 90%;
-  --sidebar-accent-foreground: 24 10% 10%;
-  --sidebar-border: 36 16% 88%;
+  /* Aurora Glass: the page is a faint warm colour field, the work sits on frosted glass. */
+  --aurora:
+    radial-gradient(900px 600px at 8% 0%, rgba(222, 160, 120, 0.16), transparent 60%),
+    radial-gradient(800px 600px at 95% 10%, rgba(214, 160, 148, 0.12), transparent 60%),
+    radial-gradient(900px 700px at 70% 100%, rgba(214, 184, 130, 0.12), transparent 60%),
+    radial-gradient(700px 500px at 0% 100%, rgba(220, 196, 160, 0.14), transparent 60%), #e6e2dc;
+  --glass: rgba(244, 241, 237, 0.8); /* cards and table panels — soft paper, not white */
+  --glass-strong: rgba(241, 238, 234, 0.97); /* dialogs, side panels, menus */
+  --glass-side: rgba(234, 231, 226, 0.82); /* the sidebar — a shade below the work */
+  --glass-bar: rgba(234, 231, 226, 0.78); /* the sticky top bar, table header rows */
+  --glass-field: rgba(250, 248, 245, 0.75); /* inputs and quiet buttons sitting on glass */
+  --glass-line: rgba(255, 255, 255, 0.45); /* the edge that defines a pane */
+  --glass-shadow: 0 1px 0 rgba(255, 255, 255, 0.45) inset, 0 10px 24px -16px rgba(60, 45, 35, 0.22);
+  --glass-blur: blur(18px) saturate(1.1);
+  --glass-rule: rgba(28, 25, 23, 0.08); /* row and bar dividers on glass */
+  --glass-hover: rgba(255, 255, 255, 0.38);
+  --float-shadow: inset 0 0 0 1px var(--glass-line), 0 24px 48px -20px rgba(60, 40, 25, 0.35);
+  --scrim: rgba(35, 32, 30, 0.18); /* behind a dialog or side panel — ink, never black */
 
-  /* Complaint status colours. One colour per status everywhere (badges and charts).
-     Checked with the dataviz palette validator (CVD-safe in this order, both modes). */
+  /* Sidebar: frosted, the current page a solid orange pill, a soft glow in its bottom corner. */
+  --sidebar: var(--glass-side);
+  --sidebar-foreground: hsl(var(--ink));
+  --sidebar-muted: hsl(var(--ink-faint));
+  --sidebar-accent: var(--glass-hover);
+  --sidebar-accent-foreground: hsl(var(--ink));
+  --sidebar-border: hsl(var(--border));
+  --select: hsl(var(--brand-strong));
+  --select-ink: #ffffff;
+  --sidebar-decor: radial-gradient(240px 170px at 0% 100%, rgba(222, 140, 90, 0.22), transparent 70%);
+
+  /* Icon circles on cards: neutral chip with an orange icon. */
+  --chip-bg: hsl(var(--chrome-active));
+  --chip-fg: hsl(var(--brand-strong));
+  --card-decor: hsl(var(--brand));
+
+  /* Status pills — the CRM's stage chips: a low-saturation wash and its text colour.
+     Pending = the CRM's yellow alert, In Progress = Nego 3 blue, Resolved = Won green,
+     Closed = Proposition violet. */
+  --pill-pending: #fcefae;
+  --pill-pending-fg: #6e5000;
+  --pill-progress: #e8effc;
+  --pill-progress-fg: #1d4fd7;
+  --pill-resolved: #e4f2e9;
+  --pill-resolved-fg: #12703a;
+  --pill-closed: #f1edfb;
+  --pill-closed-fg: #6b4bc4;
+  /* Priority: High = red alert, Medium = gold notice, Low = Plan Meeting slate. */
+  --pill-high: #fbe9e9;
+  --pill-high-fg: #b91c1c;
+  --pill-medium: #faf2dc;
+  --pill-medium-fg: #8a6206;
+  --pill-low: #eef1f4;
+  --pill-low-fg: #4a5568;
+  /* Alert marks (big counts, chip words): the CRM's red, yellow and purple alerts. */
+  --alert-red: #b91c1c;
+  --alert-yellow: #e2a907;
+  --alert-purple: #9333ea;
+  --alert-gold: #8a6206;
+  --pill-none: hsl(var(--border-soft));
+  --pill-none-fg: hsl(var(--ink-muted));
+
+  /* Monogram tints: a person keeps one of six soft tints by name. Never red or yellow. */
+  --tint-1-bg: #f0e2d6;
+  --tint-1-fg: #9a4b22;
+  --tint-2-bg: #dde6ec;
+  --tint-2-fg: #36607a;
+  --tint-3-bg: #e6e0ec;
+  --tint-3-fg: #644d85;
+  --tint-4-bg: #dfe8de;
+  --tint-4-fg: #3d6b45;
+  --tint-5-bg: #ecdfe4;
+  --tint-5-fg: #87455f;
+  --tint-6-bg: #dae7e3;
+  --tint-6-fg: #2f6a60;
+
+  /* Status dots, share bars and charts. One colour per status everywhere. Checked with the
+     dataviz palette validator (CVD-safe in this order, both modes) — unchanged by the CRM look. */
   --status-pending: 41.2 100% 47.5%;
   --status-progress: 211.8 75.1% 51.2%;
   --status-resolved: 168.3 100% 36.1%;
@@ -55,42 +144,91 @@
   --chart-3: 41.2 100% 47.5%;
   --chart-4: 252 72.1% 59.2%;
   --chart-5: 0 72.2% 50.6%;
-  --chart-grid: 36 16% 88%;
+  --chart-grid: 36 12.5% 84.3%;
 
-  /* Table rows. Opaque (not --accent with opacity) so frozen columns hide what scrolls under them. */
-  --row-hover: 38 30% 95.5%;
-  --row-selected: 24 90% 95%;
+  /* Table cells are solid (frozen columns must hide what scrolls under them):
+     header = surface + 4% ink, hover = surface + 35% white, selected = surface + 45% brand wash. */
+  --row-head: 34.3 16.3% 91.6%;
+  --row-hover: 30 25% 96.9%;
+  --row-selected: 26.3 44.4% 92.9%;
 
   color-scheme: light;
 }
 
 .admin-ui.dark {
-  --background: 24 10% 6%;
-  --foreground: 40 20% 95%;
-  --card: 24 9% 9%;
-  --card-foreground: 40 20% 95%;
-  --popover: 24 9% 11%;
-  --popover-foreground: 40 20% 95%;
-  --primary: 20 88% 52%;
-  --primary-foreground: 0 0% 100%;
-  --secondary: 24 7% 16%;
-  --secondary-foreground: 40 20% 95%;
-  --muted: 24 7% 14%;
-  --muted-foreground: 30 8% 64%;
-  --accent: 20 50% 16%;
-  --accent-foreground: 30 90% 85%;
-  --destructive: 0 72% 56%;
-  --destructive-foreground: 0 0% 100%;
-  --border: 24 7% 18%;
-  --input: 24 7% 22%;
-  --ring: 20 88% 52%;
+  --canvas: 20 6.1% 9.6%;
+  --surface: 24 7.9% 12.4%;
+  --border-soft: 20 7.7% 15.3%;
+  --chrome-active: 30 7.3% 16.1%;
+  --ink: 30 18.2% 91.4%;
+  --ink-muted: 24 5.4% 63.9%;
+  --ink-faint: 25 5.3% 44.7%;
+  --brand-wash: 21.8 39.8% 16.3%;
 
-  --sidebar: 24 10% 7.5%;
-  --sidebar-foreground: 30 10% 82%;
-  --sidebar-muted: 30 6% 55%;
-  --sidebar-accent: 24 7% 14%;
-  --sidebar-accent-foreground: 0 0% 100%;
-  --sidebar-border: 24 7% 14%;
+  --popover: 270 6.7% 11.8%;
+  /* Filled buttons in dark: brand orange with dark text, not white. */
+  --primary: var(--brand);
+  --primary-foreground: 20 6.1% 9.6%;
+  --destructive: 0 77.3% 74.1%;
+  --destructive-foreground: 20 6.1% 9.6%;
+  --destructive-solid: 0 60.8% 48%; /* #C53030: dark --destructive is pink, too pale under white */
+  --border: 26.7 9.3% 19%;
+  --input: 26.7 9.3% 19%;
+  --link: var(--brand);
+
+  --aurora:
+    radial-gradient(900px 600px at 8% 0%, rgba(242, 101, 34, 0.18), transparent 60%),
+    radial-gradient(800px 600px at 95% 10%, rgba(225, 90, 70, 0.12), transparent 60%),
+    radial-gradient(900px 700px at 70% 100%, rgba(217, 140, 30, 0.1), transparent 60%), #121013;
+  --glass: rgba(34, 31, 35, 0.62);
+  --glass-strong: rgba(30, 28, 32, 0.9);
+  --glass-side: rgba(26, 24, 28, 0.6);
+  --glass-bar: rgba(18, 16, 19, 0.45);
+  --glass-field: rgba(255, 255, 255, 0.06);
+  --glass-line: rgba(255, 255, 255, 0.08);
+  --glass-shadow: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 20px 40px -24px rgba(0, 0, 0, 0.7);
+  --glass-rule: rgba(255, 255, 255, 0.06);
+  --glass-hover: rgba(255, 255, 255, 0.05);
+  --float-shadow: inset 0 0 0 1px var(--glass-line), 0 24px 48px -20px rgba(0, 0, 0, 0.6);
+  --scrim: rgba(10, 9, 8, 0.5);
+
+  --select: hsl(var(--brand));
+  --select-ink: #1a1817;
+  --sidebar-decor: radial-gradient(240px 170px at 0% 100%, rgba(242, 101, 34, 0.14), transparent 70%);
+  --chip-bg: rgba(255, 255, 255, 0.06);
+  --chip-fg: hsl(var(--brand));
+
+  --pill-pending: rgba(250, 204, 21, 0.16);
+  --pill-pending-fg: #fde047;
+  --pill-progress: rgba(37, 99, 235, 0.18);
+  --pill-progress-fg: #8bb0f5;
+  --pill-resolved: rgba(21, 127, 61, 0.18);
+  --pill-resolved-fg: #6dc98c;
+  --pill-closed: rgba(124, 92, 214, 0.16);
+  --pill-closed-fg: #b7a3f0;
+  --pill-high: rgba(185, 28, 28, 0.18);
+  --pill-high-fg: #f08a8a;
+  --pill-medium: rgba(202, 138, 4, 0.18);
+  --pill-medium-fg: #e0be5c;
+  --pill-low: rgba(100, 116, 139, 0.16);
+  --pill-low-fg: #a3b0bf;
+  --alert-red: #f08a8a;
+  --alert-yellow: #facc15;
+  --alert-purple: #c084fc;
+  --alert-gold: #e0be5c;
+
+  --tint-1-bg: rgba(234, 88, 12, 0.18);
+  --tint-1-fg: #fdba74;
+  --tint-2-bg: rgba(2, 132, 199, 0.18);
+  --tint-2-fg: #7dd3fc;
+  --tint-3-bg: rgba(147, 51, 234, 0.18);
+  --tint-3-fg: #d8b4fe;
+  --tint-4-bg: rgba(22, 163, 74, 0.18);
+  --tint-4-fg: #86efac;
+  --tint-5-bg: rgba(219, 39, 119, 0.18);
+  --tint-5-fg: #f9a8d4;
+  --tint-6-bg: rgba(13, 148, 136, 0.18);
+  --tint-6-fg: #5eead4;
 
   --status-pending: 40.1 95.3% 42.2%;
   --status-progress: 211.3 83.8% 56.5%;
@@ -102,20 +240,98 @@
   --chart-3: 40.1 95.3% 42.2%;
   --chart-4: 249.8 76.5% 73.3%;
   --chart-5: 0 72% 56%;
-  --chart-grid: 24 7% 18%;
+  --chart-grid: 26.7 9.3% 19%;
 
-  --row-hover: 24 9% 12%;
-  --row-selected: 20 45% 14%;
+  /* surface + 4% ink / + 5% white / + 14% brand */
+  --row-head: 24 6.3% 15.5%;
+  --row-hover: 24 5.9% 16.7%;
+  --row-selected: 20 35.5% 18.2%;
 
   color-scheme: dark;
 }
 
-/* ── Base size ───────────────────────────────────────────────────────────────
- * The admin panel is a dense work tool: 1rem = 15px instead of 16px, so every rem-based size
- * (text, spacing, control heights) is about 6% smaller. Set on <html> only while admin pages
- * are open (useAdminTheme), so the citizen side keeps 16px.
+/* ── Glass ───────────────────────────────────────────────────────────────────
+ * `glass`: cards and table panels. `glass-field`: inputs and quiet buttons sitting on glass.
+ * In the components layer, so a utility on the same element (`border-0`, `rounded-none`) wins.
  */
-html.admin-root { font-size: 15px; }
+@layer components {
+  .admin-ui .glass {
+    background-color: var(--glass);
+    border: 1px solid var(--glass-line);
+    box-shadow: var(--glass-shadow);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+  }
+  .admin-ui .glass-field {
+    background-color: var(--glass-field);
+    border-color: var(--glass-line);
+  }
+  /* Overlays (dialogs, side panels, menus, popovers): frosted, dense enough to read a form on. */
+  .admin-ui .glass-float {
+    background-color: var(--glass-strong);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    box-shadow: var(--float-shadow);
+  }
+}
+
+/* The colour field: fixed behind everything, so scrolling never repaints it. */
+.admin-ui::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--aurora);
+  pointer-events: none;
+}
+
+/* The sidebar's soft glow in its bottom corner (hidden when collapsed to icons). */
+.admin-ui .sidebar-glow {
+  position: relative;
+  isolation: isolate;
+}
+.admin-ui .sidebar-glow::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 260px;
+  z-index: -1;
+  background: var(--sidebar-decor);
+  pointer-events: none;
+}
+
+/* No backdrop-filter, or the OS asks for less transparency: every pane is a solid surface. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .admin-ui {
+    --glass: hsl(var(--surface));
+    --glass-strong: hsl(var(--surface));
+    --glass-side: hsl(var(--surface));
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .admin-ui {
+    --glass: hsl(var(--surface));
+    --glass-strong: hsl(var(--surface));
+    --glass-side: hsl(var(--surface));
+    --glass-blur: none;
+  }
+}
+
+/* Only motion in response to an action; none at all when the OS asks for less. */
+@media (prefers-reduced-motion: reduce) {
+  .admin-ui *,
+  .admin-ui *::before,
+  .admin-ui *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ── Base size ───────────────────────────────────────────────────────────────
+ * As in the CRM: 1rem stays 16px (so h-8 = 32px, text-sm = 14px exactly as there) and body text
+ * is 13px / 1.45 — the size of a table row. Inter, weights 400 / 500 / 600 / 700, no extra
+ * stylistic sets.
+ */
 
 /* ── Reset (Tailwind preflight, scoped to the admin panel) ─────────────────── */
 
@@ -131,9 +347,9 @@ html.admin-root { font-size: 15px; }
 
 .admin-ui {
   margin: 0;
-  line-height: 1.5;
+  font-size: 13px;
+  line-height: 1.45;
   font-family: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
-  font-feature-settings: "cv11", "ss01";
   background-color: hsl(var(--background));
   color: hsl(var(--foreground));
   -webkit-font-smoothing: antialiased;

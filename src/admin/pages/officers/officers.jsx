@@ -21,22 +21,22 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, Tabs, TabsList, TabsTrigger,
 } from "../../components/ui/menu";
 import {
-  CategoryIcon, ConfirmDialog, EmptyState, FilterBar, FilterField, FilterSearch, FilterSelect, filterTabsListClass,
+  categoryIconOf, CategoryIcon, ConfirmDialog, EmptyState, FilterBar, FilterField, FilterSearch, FilterSelect, filterTabsListClass,
   filterTabsTriggerClass, PageHeader, paginate, Spinner, StatusBadge, TablePagination,
 } from "../../components/shared";
 
-const departmentOptions = DEPARTMENTS.map((d) => ({ value: d, label: d }));
+const departmentOptions = DEPARTMENTS.map((d) => ({ value: d, label: d, icon: categoryIconOf(d) }));
 
 // Frozen columns on xl screens and wider (officer on the left; status + actions on the right).
 // Fixed right-hand widths so the offsets add up: actions 3rem → status sits 3rem from the edge.
 const PIN = {
-  officer: "border-r pl-4 xl:sticky xl:left-0 xl:z-10",
-  status: "w-[7rem] border-l xl:sticky xl:right-12 xl:z-10",
+  officer: "border-r border-r-glass-rule pl-4 xl:sticky xl:left-0 xl:z-10 xl:border-r-0 xl:shadow-[inset_-1px_0_0_var(--glass-rule),6px_0_8px_-6px_rgba(28,25,23,0.16)]",
+  status: "w-[7rem] border-l border-l-glass-rule xl:sticky xl:right-12 xl:z-10 xl:border-l-0 xl:shadow-[inset_1px_0_0_var(--glass-rule),-6px_0_8px_-6px_rgba(28,25,23,0.16)]",
   actions: "w-12 px-2 xl:sticky xl:right-0 xl:z-10",
 };
 
 function ActiveBadge({ active }) {
-  return active ? <Badge variant="secondary">Active</Badge> : <Badge variant="outline" className="text-muted-foreground">Inactive</Badge>;
+  return active ? <Badge variant="success">Active</Badge> : <Badge variant="secondary">Inactive</Badge>;
 }
 
 // ── Add / edit ───────────────────────────────────────────────────────────────
@@ -118,6 +118,8 @@ function OfficerDialog({ officer, onClose, onSaved }) {
             <Field label="Department" htmlFor="of-department" required error={err("department")}>
               <Combobox
                 id="of-department"
+                label="Department"
+                icon={Building2}
                 value={form.department}
                 onChange={(v) => setForm((p) => ({ ...p, department: v }))}
                 options={departmentOptions}
@@ -133,9 +135,13 @@ function OfficerDialog({ officer, onClose, onSaved }) {
               <Field label="Status" htmlFor="of-active" hint="Inactive officers can't be assigned new complaints.">
                 <Combobox
                   id="of-active"
+                  label="Status"
                   value={form.isActive ? "active" : "inactive"}
                   onChange={(v) => setForm((p) => ({ ...p, isActive: v === "active" }))}
-                  options={[{ value: "active", label: "Active" }, { value: "inactive", label: "Inactive" }]}
+                  options={[
+                    { value: "active", label: "Active", hint: "Can be assigned complaints", dot: "bg-status-resolved" },
+                    { value: "inactive", label: "Inactive", hint: "Keeps their complaints, gets no new ones", dot: "bg-ink-faint" },
+                  ]}
                 />
               </Field>
             )}
@@ -196,11 +202,11 @@ function OfficerSheet({ officer, onClose }) {
 
           <section className="grid gap-3">
             <h3 className="text-sm font-semibold">Workload</h3>
-            <div className="grid grid-cols-3 divide-x rounded-md border">
+            <div className="glass-field grid grid-cols-3 divide-x divide-glass-rule rounded-lg border">
               {[["Assigned", stats.total], ["Resolved", stats.resolved], ["Pending", stats.pending]].map(([label, value]) => (
                 <div key={label} className="px-4 py-3">
-                  <div className="text-xs text-muted-foreground">{label}</div>
-                  <div className="mt-1 text-xl font-semibold">{data ? formatNumber(value || 0) : <Skeleton className="h-7 w-8" />}</div>
+                  <div className="text-[12px] text-ink-muted">{label}</div>
+                  <div className="mt-1.5 text-[22px] font-bold leading-none tracking-[-0.03em] tabular-nums">{data ? formatNumber(value || 0) : <Skeleton className="h-7 w-8" />}</div>
                 </div>
               ))}
             </div>
@@ -215,7 +221,7 @@ function OfficerSheet({ officer, onClose }) {
             ) : data.complaints.length === 0 ? (
               <p className="text-sm text-muted-foreground">No complaints assigned yet.</p>
             ) : (
-              <ul className="divide-y rounded-md border">
+              <ul className="glass-field divide-y divide-glass-rule rounded-lg border">
                 {data.complaints.map((c) => (
                   <li key={c._id}>
                     <Link to={`/admin/complaints?id=${c._id}`} className="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-muted/50">
@@ -316,13 +322,13 @@ const Officers = () => {
   };
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-4">
       <PageHeader icon={ShieldCheck} title="Field officers" description="Officers who resolve complaints in each department.">
-        <Button variant="outline" onClick={load} disabled={loading}>
+        <Button variant="glass" className="px-3" onClick={load} disabled={loading}>
           <RefreshCw className={cn(loading && "animate-spin")} />
           Refresh
         </Button>
-        <Button onClick={() => setEditing("new")}>
+        <Button size="cta" onClick={() => setEditing("new")}>
           <Plus />
           Add officer
         </Button>
@@ -341,7 +347,7 @@ const Officers = () => {
                 {[["all", "All"], ["active", "Active"], ["inactive", "Inactive"]].map(([value, label]) => (
                   <TabsTrigger key={value} value={value} className={filterTabsTriggerClass}>
                     {label}
-                    <span className="tabular-nums text-muted-foreground group-data-[state=active]:text-primary">{loading && !officers.length ? "" : formatNumber(counts[value])}</span>
+                    <span className="tabular-nums text-ink-faint group-data-[state=active]:text-brand-strong">{loading && !officers.length ? "" : formatNumber(counts[value])}</span>
                   </TabsTrigger>
                 ))}
               </TabsList>
@@ -467,18 +473,17 @@ const Officers = () => {
             </TableBody>
           </Table>
         )}
+        {!loadError && (
+          <TablePagination
+            page={currentPage}
+            pageCount={pageCount}
+            onPageChange={setPage}
+            pageSize={pageSize}
+            onPageSizeChange={setPageSize}
+            total={filtered.length}
+          />
+        )}
       </Card>
-
-      {!loadError && (
-        <TablePagination
-          page={currentPage}
-          pageCount={pageCount}
-          onPageChange={setPage}
-          pageSize={pageSize}
-          onPageSizeChange={setPageSize}
-          total={filtered.length}
-        />
-      )}
 
       {editing && (
         <OfficerDialog

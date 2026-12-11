@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
-  Building, Camera, CircleCheck, Columns3, Download, EllipsisVertical, Flag, Image as ImageIcon, Inbox, ListTree, Mail,
-  Map as MapIcon, MapPin, MessageSquareDashed, MessagesSquare, MessageSquareWarning, Phone, RefreshCw, RotateCcw, Search, Shapes,
+  Building, Camera, CircleCheck, Download, EllipsisVertical, Flag, Image as ImageIcon, Inbox, ListTree, Mail,
+  Map as MapIcon, MapPin, MessageSquareDashed, MessagesSquare, MessageSquareWarning, Phone, RefreshCw, Search, Shapes,
   Timer, Trash2, UserRound, UserX, Video,
 } from "lucide-react";
 import { api } from "../../lib/api";
@@ -23,17 +23,22 @@ import { Avatar, Skeleton, Separator } from "../../components/ui/misc";
 import { CellLine, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "../../components/ui/dialog";
 import {
-  Checkbox, DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
-  DropdownMenuSeparator, DropdownMenuTrigger, Tabs, TabsList, TabsTrigger,
+  Checkbox, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "../../components/ui/menu";
 import {
-  CategoryIcon, ConfirmDialog, EmptyState, FilterBar, FilterDateRange, FilterSelect, PageHeader, paginate, PriorityLabel, Spinner, StatusBadge,
-  StatusDot, TablePagination,
+  categoryIconOf, CategoryIcon, ColumnPicker, ConfirmDialog, EmptyState, FilterBar, FilterDateRange, FilterSelect, PageHeader, paginate, PriorityLabel, priorityIconOf,
+  SEARCH_CONTROL, Spinner, StatusBadge, StatusDot, statusDotClass, TablePagination,
 } from "../../components/shared";
 import { MediaGallery } from "../../components/media-gallery";
 
-const statusOptions = STATUSES.map((s) => ({ value: s, label: s }));
-const officerLabel = (o) => `${o.name} — ${o.department}${o.isActive === false ? " (inactive)" : ""}`;
+const statusOptions = STATUSES.map((s) => ({ value: s, label: s, dot: statusDotClass(s) }));
+/** An officer as a dropdown row: round initials, the name, the department (and "inactive") under it. */
+const officerOption = (o) => ({
+  value: o._id,
+  label: o.name,
+  hint: `${o.department}${o.isActive === false ? " · inactive" : ""}`,
+  mark: "person",
+});
 
 /** How long the complaint has been open, or how long it took when it was resolved. */
 function ComplaintAge({ complaint: c }) {
@@ -42,7 +47,7 @@ function ComplaintAge({ complaint: c }) {
   if ((c.status === "Resolved" || c.status === "Closed") && c.resolvedAt) {
     const took = formatDuration(new Date(c.resolvedAt).getTime() - filed);
     return (
-      <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs text-emerald-700 dark:text-emerald-400" title={`Resolved ${took} after it was filed`}>
+      <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs text-pill-resolved-fg" title={`Resolved ${took} after it was filed`}>
         <CircleCheck className="size-3.5" />
         {took}
       </span>
@@ -160,7 +165,7 @@ function ComplaintSheet({ complaint: c, officers, onClose, onSaved, onDelete }) 
 
   const officerOptions = officers
     .filter((o) => o.isActive !== false || o._id === officer)
-    .map((o) => ({ value: o._id, label: officerLabel(o) }));
+    .map(officerOption);
 
   const dirty = status !== c.status || officer !== (c.assignedOfficer?._id || "") || note.trim() !== "";
   const notes = [...(c.adminNotes || [])].reverse();
@@ -240,11 +245,13 @@ function ComplaintSheet({ complaint: c, officers, onClose, onSaved, onDelete }) 
           <Section title="Update">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Status" htmlFor="cs-status">
-                <Combobox id="cs-status" value={status} onChange={setStatus} options={statusOptions} searchPlaceholder="Search status…" />
+                <Combobox id="cs-status" label="Status" value={status} onChange={setStatus} options={statusOptions} />
               </Field>
               <Field label="Assigned officer" htmlFor="cs-officer">
                 <Combobox
                   id="cs-officer"
+                  label="Assigned officer"
+                  icon={UserRound}
                   value={officer}
                   onChange={setOfficer}
                   options={officerOptions}
@@ -265,7 +272,7 @@ function ComplaintSheet({ complaint: c, officers, onClose, onSaved, onDelete }) 
             ) : (
               <ol className="grid gap-3">
                 {notes.map((n, i) => (
-                  <li key={n._id || i} className="rounded-md border bg-muted/40 px-3 py-2.5">
+                  <li key={n._id || i} className="glass-field rounded-lg border px-3 py-2.5">
                     <p className="whitespace-pre-wrap text-sm">{n.text}</p>
                     <p className="mt-1 text-xs text-muted-foreground">{formatDateTime(n.createdAt)}</p>
                   </li>
@@ -299,7 +306,7 @@ const STATUS_BAR = {
   Closed: "bg-status-closed",
 };
 
-/** One status: name, how many, and its share of all complaints. Click to filter by it. */
+/** One status, as the CRM's stage tile: name, how many, and its share of all complaints. Click to filter by it. */
 function StatusStat({ status, count, total, active, loading, onClick }) {
   const share = total ? count / total : 0;
   return (
@@ -308,36 +315,40 @@ function StatusStat({ status, count, total, active, loading, onClick }) {
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "grid content-start gap-1 rounded-2xl border bg-card p-4 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        active && "border-primary/50 ring-1 ring-primary/30"
+        "glass flex flex-col rounded-glass px-4 py-3.5 text-left outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-brand/60",
+        active ? "ring-2 ring-brand/60" : "hover:ring-1 hover:ring-white dark:hover:ring-white/20"
       )}
     >
-      <span className="flex items-center gap-2 text-sm text-muted-foreground">
+      <span className="flex items-center gap-2 text-[12px] font-medium text-ink-muted">
         <StatusDot status={status} />
         {status}
       </span>
-      <span className="text-3xl font-bold tracking-tight tabular-nums">
-        {loading ? <span className="inline-block h-9 w-14 animate-pulse rounded-md bg-muted align-middle" /> : formatNumber(count)}
+      <span className="mt-auto block pt-1.5 text-[28px] font-extrabold leading-none tracking-[-0.03em] tabular-nums">
+        {loading ? "–" : formatNumber(count)}
       </span>
-      <span className="mt-1 block h-1 overflow-hidden rounded-full bg-muted" title={`${Math.round(share * 100)}% of all complaints`}>
-        <span className={cn("block h-full rounded-full transition-[width] duration-500", STATUS_BAR[status])} style={{ width: `${share * 100}%` }} />
+      <span aria-hidden="true" className="mt-3 block h-1 overflow-hidden rounded-full bg-glass-rule" title={`${Math.round(share * 100)}% of all complaints`}>
+        <span
+          className={cn("block h-full rounded-full transition-[width] duration-500", STATUS_BAR[status])}
+          style={{ width: `${count ? Math.max(2, Math.round(share * 100)) : 0}%` }}
+        />
       </span>
     </button>
   );
 }
 
+// The CRM's alert colours: red for the oldest, then yellow, then purple.
 const AGE_TONE = {
-  "7d": "text-red-600 dark:text-red-400",
-  "3d": "text-amber-600 dark:text-amber-400",
-  "1d": "text-violet-600 dark:text-violet-400",
+  "7d": "text-alert-red",
+  "3d": "text-alert-yellow",
+  "1d": "text-alert-purple",
 };
 
-/** Open complaints by how long they have waited. Click a number to list those complaints. */
+/** Open complaints by how long they have waited, as the CRM's alerts card. Click a number to list them. */
 function WaitingCard({ counts, active, onSelect, loading }) {
   return (
-    <div className="col-span-2 grid content-start gap-1 rounded-2xl border bg-card p-4 shadow-sm">
-      <span className="text-sm text-muted-foreground">Open and waiting</span>
-      <div className="grid grid-cols-3 gap-1">
+    <div className="glass col-span-2 flex flex-col rounded-glass px-4 py-3.5">
+      <div className="text-[12px] font-medium text-ink-muted">Open and waiting</div>
+      <div className="mt-auto flex gap-1 pt-1.5">
         {AGE_BANDS.map((b) => (
           <button
             key={b.key}
@@ -346,14 +357,14 @@ function WaitingCard({ counts, active, onSelect, loading }) {
             onClick={() => onSelect(active === b.key ? "" : b.key)}
             title={`Pending or in progress, filed ${b.label} ago`}
             className={cn(
-              "-mx-1.5 grid justify-items-start rounded-lg px-1.5 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              active === b.key && "bg-muted ring-1 ring-border"
+              "-my-1 flex-1 rounded-lg px-1.5 py-1 text-left outline-none transition-colors first:-ml-1.5 hover:bg-glass-hover focus-visible:ring-2 focus-visible:ring-brand/60",
+              active === b.key && "bg-glass-strong ring-2 ring-brand/60"
             )}
           >
-            <span className={cn("text-3xl font-bold tracking-tight tabular-nums", AGE_TONE[b.key])}>
+            <span className={cn("block text-[26px] font-extrabold leading-none tracking-[-0.03em] tabular-nums", AGE_TONE[b.key])}>
               {loading ? "–" : formatNumber(counts[b.key] || 0)}
             </span>
-            <span className="text-xs text-muted-foreground">{b.label}</span>
+            <span className="mt-1 block whitespace-nowrap text-[11.5px] font-medium text-ink-muted">{b.label}</span>
           </button>
         ))}
       </div>
@@ -361,29 +372,46 @@ function WaitingCard({ counts, active, onSelect, loading }) {
   );
 }
 
+// A chip's word (and icon) takes the colour of what it flags while it is off; on, it is the brand wash.
 const CHIP_TONE = {
-  red: { text: "text-red-600 dark:text-red-400", active: "border-red-300 bg-red-50 dark:border-red-500/40 dark:bg-red-500/10" },
-  amber: { text: "text-amber-600 dark:text-amber-400", active: "border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10" },
-  blue: { text: "text-blue-600 dark:text-blue-400", active: "border-blue-300 bg-blue-50 dark:border-blue-500/40 dark:bg-blue-500/10" },
-  violet: { text: "text-violet-600 dark:text-violet-400", active: "border-violet-300 bg-violet-50 dark:border-violet-500/40 dark:bg-violet-500/10" },
+  red: "text-alert-red",
+  gold: "text-alert-gold",
+  purple: "text-alert-purple",
 };
 
-/** Toggle filter: coloured icon + label, then how many complaints match (all complaints). */
+/** The CRM's filter chip: 32px, label then how many complaints match (all complaints). */
 function QuickChip({ icon: Icon, tone, label, count, active, onClick }) {
-  const t = CHIP_TONE[tone];
   return (
     <button
       type="button"
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "inline-flex h-9 items-center gap-2 rounded-xl border bg-card px-3 text-sm font-medium shadow-sm transition-all hover:-translate-y-px hover:shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:translate-y-0",
-        active && t.active
+        "glass-field inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-[9px] border px-2 text-[12.5px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand/60",
+        active ? "border-brand/50 bg-brand-wash text-brand-strong" : cn("text-ink hover:bg-glass-strong", CHIP_TONE[tone])
       )}
     >
-      <Icon className={cn("size-4", t.text)} />
-      <span className={t.text}>{label}</span>
-      <span className="tabular-nums text-muted-foreground">{formatNumber(count)}</span>
+      <Icon aria-hidden="true" className="size-3.5" />
+      {label}
+      <span className="tabular-nums text-ink-faint">{formatNumber(count)}</span>
+    </button>
+  );
+}
+
+/** One segment of the status control (the CRM's stage views): the open one is a raised pill. */
+function StatusSeg({ active, onClick, children, count }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={cn(
+        "flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[12.5px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand/60",
+        active ? "bg-glass-strong text-ink shadow-[0_2px_8px_-2px_rgba(0,0,0,0.12)]" : "text-ink-muted hover:text-ink"
+      )}
+    >
+      {children}
+      <span className={cn("tabular-nums", active ? "text-brand-strong" : "text-ink-faint")}>{count}</span>
     </button>
   );
 }
@@ -397,13 +425,15 @@ function QuickChip({ icon: Icon, tone, label, count, active, onClick }) {
 // widths are fixed so the offsets add up: Latest note is 15rem, so Status sits 15rem from the edge.
 const PIN_LEFT = {
   select: "w-12 min-w-[3rem] pl-4 pr-0 xl:sticky xl:left-0 xl:z-10",
-  complaint: "border-r xl:sticky xl:left-12 xl:z-10",
+  complaint: "border-r border-r-glass-rule xl:sticky xl:left-12 xl:z-10 xl:border-r-0 xl:shadow-[inset_-1px_0_0_var(--glass-rule),6px_0_8px_-6px_rgba(28,25,23,0.16)]",
 };
+
+const PIN_EDGE_END = "xl:shadow-[inset_1px_0_0_var(--glass-rule),-6px_0_8px_-6px_rgba(28,25,23,0.16)]";
 
 function rightPins(showStatus, showNote) {
   return {
-    status: cn("w-[9rem] border-l xl:sticky xl:z-10", showNote ? "xl:right-[15rem]" : "pr-4 xl:right-0"),
-    note: cn("w-[15rem] pr-4 xl:sticky xl:right-0 xl:z-10", !showStatus && "border-l"),
+    status: cn("w-[9rem] border-l border-l-glass-rule xl:sticky xl:z-10 xl:border-l-0", PIN_EDGE_END, showNote ? "xl:right-[15rem]" : "pr-4 xl:right-0"),
+    note: cn("w-[15rem] pr-4 xl:sticky xl:right-0 xl:z-10", !showStatus && cn("border-l border-l-glass-rule xl:border-l-0", PIN_EDGE_END)),
   };
 }
 
@@ -559,43 +589,28 @@ function loadHiddenColumns() {
   return DEFAULT_HIDDEN;
 }
 
-/** Columns button: tick the columns to show. Stays open while ticking. */
+/**
+ * Columns button: the shared column picker over the hidden-columns list kept for this page. Complaint
+ * is always shown (locked); Select all off goes back to the default columns.
+ */
+const PICKER_COLUMNS = [{ key: "complaint", label: "Complaint", locked: true }, ...COLUMNS];
+const DEFAULT_SHOWN = COLUMNS.filter((col) => !col.hiddenByDefault).map((col) => col.key);
+
 function ColumnsMenu({ hidden, onChange }) {
-  const toggle = (key) => onChange(hidden.includes(key) ? hidden.filter((k) => k !== key) : [...hidden, key]);
   return (
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="icon" className="size-9 rounded-xl" aria-label="Choose columns" title="Columns">
-          <Columns3 />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-60">
-        <DropdownMenuLabel className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-          Columns · {COLUMNS.length - hidden.length + 1} shown
-        </DropdownMenuLabel>
-        <DropdownMenuCheckboxItem checked disabled>Complaint</DropdownMenuCheckboxItem>
-        {COLUMNS.map((col) => (
-          <DropdownMenuCheckboxItem
-            key={col.key}
-            checked={!hidden.includes(col.key)}
-            onCheckedChange={() => toggle(col.key)}
-            onSelect={(e) => e.preventDefault()}
-          >
-            {col.label}
-            {col.pinned && <span className="ml-auto text-xs text-muted-foreground">Frozen</span>}
-          </DropdownMenuCheckboxItem>
-        ))}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => onChange(DEFAULT_HIDDEN)}>
-          <RotateCcw /> Default columns
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <ColumnPicker
+      columns={PICKER_COLUMNS}
+      visible={COLUMNS.filter((col) => !hidden.includes(col.key)).map((col) => col.key)}
+      onChange={(shown) => onChange(COLUMNS.filter((col) => !shown.includes(col.key)).map((col) => col.key))}
+      defaults={DEFAULT_SHOWN}
+    />
   );
 }
 
 // ── Filter bar fields ────────────────────────────────────────────────────────
-const withAll = (values) => [{ value: "", label: "All" }, ...values.map((v) => ({ value: v, label: v }))];
+/** "All" first, then one row per value; `extra(value)` adds the row's mark (icon, initials…). */
+const withAll = (values, extra = () => ({})) => [{ value: "", label: "All" }, ...values.map((v) => ({ value: v, label: v, ...extra(v) }))];
+const priorityOptions = withAll(PRIORITIES, (p) => ({ icon: priorityIconOf(p) }));
 
 // ── Page ─────────────────────────────────────────────────────────────────────
 const Complaints = () => {
@@ -678,16 +693,16 @@ const Complaints = () => {
     const inCategory = filters.category ? complaints.filter((c) => c.category === filters.category) : complaints;
     const inState = filters.state ? complaints.filter((c) => c.state === filters.state) : complaints;
     return {
-      categories: withAll(distinct(complaints, (c) => c.category)),
+      categories: withAll(distinct(complaints, (c) => c.category), (v) => ({ icon: categoryIconOf(v) })),
       subCategories: withAll(distinct(inCategory, (c) => c.subCategory)),
-      states: withAll(distinct(complaints, (c) => c.state)),
-      cities: withAll(distinct(inState, (c) => c.city)),
+      states: withAll(distinct(complaints, (c) => c.state), () => ({ mark: "group" })),
+      cities: withAll(distinct(inState, (c) => c.city), () => ({ mark: "group" })),
       // "" = all, "none" = unassigned, otherwise an officer id. Inactive officers are listed
       // too because they can still hold complaints.
       officers: [
         { value: "", label: "All" },
-        { value: "none", label: "Unassigned" },
-        ...[...officers].sort((a, b) => (a.name || "").localeCompare(b.name || "")).map((o) => ({ value: o._id, label: officerLabel(o) })),
+        { value: "none", label: "Unassigned", hint: "No officer yet", mark: "none" },
+        ...[...officers].sort((a, b) => (a.name || "").localeCompare(b.name || "")).map(officerOption),
       ],
     };
   }, [complaints, officers, filters.category, filters.state]);
@@ -793,25 +808,25 @@ const Complaints = () => {
     : `${plural(counts.all, "complaint")} · ${formatNumber(counts.today)} filed today · ${formatNumber(counts.age["7d"] || 0)} waiting 7+ days`;
 
   return (
-    <div className="grid gap-5">
+    <div className="grid gap-4">
       <PageHeader icon={MessageSquareWarning} title="Complaints" description={subtitle}>
         <div className="relative w-full sm:w-72 xl:w-80">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint" />
           <Input
             value={filters.search}
             onChange={(e) => setFilter("search", e.target.value)}
             placeholder="Search reg. no., citizen, mobile or city…"
             aria-label="Search complaints"
-            className="h-9 rounded-xl bg-card pl-9"
+            className={cn(SEARCH_CONTROL, "h-9")}
           />
         </div>
-        <Button variant="outline" className="h-9 rounded-xl" onClick={load} disabled={loading}>
+        <Button variant="glass" className="px-3" onClick={load} disabled={loading}>
           <RefreshCw className={cn(loading && "animate-spin")} />
           Refresh
         </Button>
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="icon" className="size-9 rounded-xl" aria-label="More actions">
+            <Button variant="glass" size="icon" aria-label="More actions">
               <EllipsisVertical />
             </Button>
           </DropdownMenuTrigger>
@@ -824,7 +839,7 @@ const Complaints = () => {
       </PageHeader>
 
       {/* Status cards + waiting time */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3.5 md:grid-cols-4 xl:grid-cols-6">
         {STATUSES.map((s) => (
           <StatusStat
             key={s}
@@ -841,24 +856,21 @@ const Complaints = () => {
 
       {/* Status tabs + quick filters + columns */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs value={filters.status || "all"} onValueChange={(v) => setFilter("status", v === "all" ? "" : v)}>
-          <TabsList aria-label="Status" className="h-auto flex-wrap justify-start">
-            {[["all", "All", counts.all], ...STATUSES.map((s) => [s, s, counts.status[s] || 0])].map(([value, label, n]) => (
-              <TabsTrigger key={value} value={value}>
-                {label}
-                <span className="tabular-nums text-muted-foreground group-data-[state=active]:text-primary">{first ? "" : formatNumber(n)}</span>
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+        <div role="group" aria-label="Status" className="flex flex-wrap gap-0.5 rounded-[11px] bg-glass-rule p-[3px]">
+          {[["", "All", counts.all], ...STATUSES.map((s) => [s, s, counts.status[s] || 0])].map(([value, label, n]) => (
+            <StatusSeg key={label} active={filters.status === value} onClick={() => setFilter("status", value)} count={first ? "–" : formatNumber(n)}>
+              {label}
+            </StatusSeg>
+          ))}
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <QuickChip icon={Flag} tone="red" label="High priority" count={counts.high} active={filters.priority === "High"}
             onClick={() => toggleFilter("priority", "High")} />
-          <QuickChip icon={UserX} tone="amber" label="Unassigned" count={counts.unassigned} active={filters.officer === "none"}
+          <QuickChip icon={UserX} tone="gold" label="Unassigned" count={counts.unassigned} active={filters.officer === "none"}
             onClick={() => toggleFilter("officer", "none")} />
-          <QuickChip icon={Camera} tone="blue" label="Has media" count={counts.media} active={filters.media === "any"}
+          <QuickChip icon={Camera} label="Has media" count={counts.media} active={filters.media === "any"}
             onClick={() => toggleFilter("media", "any")} />
-          <QuickChip icon={MessageSquareDashed} tone="violet" label="No notes" count={counts.noNotes} active={filters.notes === "none"}
+          <QuickChip icon={MessageSquareDashed} tone="purple" label="No notes" count={counts.noNotes} active={filters.notes === "none"}
             onClick={() => toggleFilter("notes", "none")} />
           <ColumnsMenu hidden={hiddenColumns} onChange={setHiddenColumns} />
         </div>
@@ -875,7 +887,7 @@ const Complaints = () => {
             onToChange={(v) => setFilter("filedTo", v)}
           />
           <FilterSelect id="cf-priority" label="Priority" icon={Flag}
-            value={filters.priority} onChange={(v) => setFilter("priority", v)} options={withAll(PRIORITIES)} />
+            value={filters.priority} onChange={(v) => setFilter("priority", v)} options={priorityOptions} />
           <FilterSelect id="cf-category" label="Category" icon={Shapes} contentClassName="w-64"
             value={filters.category} onChange={(v) => setFilter("category", v)} options={options.categories} />
           <FilterSelect id="cf-subcategory" label="Sub-category" icon={ListTree} contentClassName="w-64"
@@ -891,16 +903,17 @@ const Complaints = () => {
 
         {/* Bulk actions */}
         {selected.length > 0 && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-primary/5 px-4 py-2">
-            <span className="text-sm font-medium">{plural(selected.length, "complaint")} selected</span>
+          <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-glass-rule bg-brand-wash/40 px-4 py-1.5 text-chip">
+            <span className="font-semibold text-ink">{plural(selected.length, "complaint")} selected</span>
             <div className="flex flex-wrap items-center gap-2">
               <Combobox
                 aria-label="New status for selected complaints"
+                label="Set status"
                 value={bulkStatus}
                 onChange={setBulkStatus}
                 options={statusOptions}
                 placeholder="Set status…"
-                className="h-8 w-[9.5rem]"
+                className="h-7 w-[9.5rem] rounded-md text-chip"
               />
               <Button size="sm" onClick={applyBulkStatus} disabled={!bulkStatus || bulkSaving}>
                 {bulkSaving && <Spinner />}
@@ -985,19 +998,18 @@ const Complaints = () => {
             </TableBody>
           </Table>
         )}
+        {!loadError && (
+          <TablePagination
+            page={currentPage}
+            pageCount={pageCount}
+            onPageChange={setPage}
+            pageSize={pageSize}
+            onPageSizeChange={setPageSize}
+            total={filtered.length}
+            selectedCount={selected.length}
+          />
+        )}
       </Card>
-
-      {!loadError && (
-        <TablePagination
-          page={currentPage}
-          pageCount={pageCount}
-          onPageChange={setPage}
-          pageSize={pageSize}
-          onPageSizeChange={setPageSize}
-          total={filtered.length}
-          selectedCount={selected.length}
-        />
-      )}
 
       {openComplaint && (
         <ComplaintSheet
