@@ -1,0 +1,23 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      # check:docs is not run here: the docs it checks are kept off GitHub.
+      - run: npm run test:ci
+      # GitHub sets CI=true, so any build warning fails, as on Vercel.
+      - run: npm run build
